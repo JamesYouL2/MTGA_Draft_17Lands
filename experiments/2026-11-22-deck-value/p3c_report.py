@@ -1,12 +1,14 @@
 """Phase 3-lite confirmation report (P3CONFIRM.md).
 
-    python p3c_report.py RESULTS [--json out.json]
+    python p3c_report.py RESULTS [--json out.json] [--head blend-1] [--title T]
 
-RESULTS holds p3_decomp.py's main.json, blend-1.json and gihwr-only.json per set
-(any depth, merged over parts), run with --replay and --judge.
+RESULTS holds p3_decomp.py's main.json, <head>.json and gihwr-only.json per set
+(any depth, merged over parts), run with --replay and --judge. --head names the
+head under test: blend-1 for P3CONFIRM.md, wiring for wiring/WIRING.md.
 """
 
 import argparse
+import glob
 import json
 import os
 import sys
@@ -63,19 +65,22 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("results")
     ap.add_argument("--json")
+    ap.add_argument("--head", default="blend-1")
+    ap.add_argument("--title", default="Phase 3-lite confirmation (P3CONFIRM.md)")
     args = ap.parse_args(argv)
+    head_tested = args.head
     sets, seconds = load(args.results)
-    missing = [h for h in (MAIN, "blend-1", "gihwr-only") if not any(h in lab for lab in sets.values())]
+    missing = [h for h in (MAIN, head_tested, "gihwr-only") if not any(h in lab for lab in sets.values())]
     if missing:
         raise SystemExit(f"No results for {', '.join(missing)}: no reading.")
 
     rep = {"sets": sorted(sets), "heads": {}}
-    print("# Phase 3-lite confirmation (P3CONFIRM.md)\n")
+    print(f"# {args.title}\n")
     print(f"{len(sets)} sets. Process hours: "
           + ", ".join(f"{h} {s / 3600:.1f}" for h, s in sorted(seconds.items())) + "\n")
     non_tuning = [s for s in sets if s not in TUNING_SETS]
 
-    for head in ("blend-1", "gihwr-only"):
+    for head in (head_tested, "gihwr-only"):
         e = rep["heads"][head] = {}
         judged_b = paired(sets, head, parts("judge_win"))
         judged_a = paired(sets, head, lambda d: d["sim"]["win"])
@@ -124,7 +129,7 @@ def main(argv=None):
             print(f"| {k} | {m:+.3f} ({se:.3f}) |")
         print()
 
-    b = rep["heads"]["blend-1"]
+    b = rep["heads"][head_tested]
     p_m, p_se = b["primary_B"]
     g_m, g_se = b["regret"]["rank regret"]
     if p_m < 2 * p_se:
@@ -144,12 +149,31 @@ def main(argv=None):
         print(f"Power check: gihwr-only reads {gm / gse:+.1f} SEs worse on rank regret.\n")
 
     # Per set, primary.
-    jb = paired(sets, "blend-1", parts("judge_win"))
-    ja = paired(sets, "blend-1", win_where_judged)
-    print("### blend-1 per set (win-rate points)\n\n| set | half B | half A | drafts |\n|---|---|---|---|")
+    jb = paired(sets, head_tested, parts("judge_win"))
+    ja = paired(sets, head_tested, win_where_judged)
+    print(f"### {head_tested} per set (win-rate points)\n\n| set | half B | half A | drafts |\n|---|---|---|---|")
     for c in sorted(jb):
         print(f"| {c} | {jb[c].mean():+.3f} | {ja[c].mean():+.3f} | {len(jb[c])} |")
     print()
+
+    # Time: process seconds over advisor calls (replayed picks plus simulated picks).
+    calls, secs = {}, {}
+    for path in glob.glob(os.path.join(args.results, "**", "*.json"), recursive=True):
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if "drafts" not in data or "label" not in data:
+            continue
+        lab = data["label"]
+        n = sum(len(d.get("picks") or []) for d in data["drafts"])
+        n += (data.get("simulation") or {}).get("picks", 0)
+        calls[lab] = calls.get(lab, 0) + n
+        secs[lab] = secs.get(lab, 0.0) + (data.get("seconds") or 0)
+    if calls.get(head_tested) and calls.get(MAIN):
+        per = {h: secs[h] / calls[h] for h in (MAIN, head_tested)}
+        rep["seconds_per_call"] = per
+        print("### Time (no rule)\n")
+        print(f"Seconds per advisor call, whole process on a CI runner: main {per[MAIN]:.3f}, "
+              f"{head_tested} {per[head_tested]:.3f}; added {per[head_tested] - per[MAIN]:.3f}.\n")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
             json.dump(rep, f, indent=1, default=float)
