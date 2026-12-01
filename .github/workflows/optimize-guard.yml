@@ -4,11 +4,12 @@ name: Optimize guard
 # swap with a guard) on real played decks. See
 # experiments/2026-11-21-optimize-guard/PROTOCOL.md.
 #
-# Runs on a push to run/optimize-guard, or by hand.
+# Runs on a push to run/optimize-guard-v2, or by hand. The 2026-12-01 rerun on
+# main after #286 and #288 is in experiments/2026-11-21-optimize-guard/RERUN.md.
 
 on:
   push:
-    branches: [run/optimize-guard]
+    branches: [run/optimize-guard-v2]
   workflow_dispatch:
 
 permissions:
@@ -17,8 +18,12 @@ permissions:
 env:
   DECKS: "100000"
   BUTTON_DECKS: "20000"
-  SALT: guard-2026-11-21
+  SALT: guard-2026-12-01
+  # Run 43815325916's button decks, and a superset of run 44966309428's sample
+  # (it was drawn with the first run's 20,000 left out, so its 100,000 lie
+  # within the lowest 120,000 hashes of its salt).
   EXCLUDE: three:100000:20000
+  EXCLUDE2: guard-2026-11-21:120000
 
 jobs:
   heads:
@@ -41,11 +46,11 @@ jobs:
       - name: Download the game data and the app's dataset
         run: |
           curl -fsSL --retry 3 -o games.csv.gz \
-            "https://17lands-public.s3.amazonaws.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
           curl -fsSL --retry 3 -o dataset.json.gz \
             "https://unrealities.github.io/MTGA_Draft_17Lands/${SET}_PremierDraft_All_Data.json.gz"
       - name: Sample decks
-        run: poetry run python Tools/DeckScoreFit/decks.py --games games.csv.gz --decks "$DECKS" --salt "$SALT" --exclude "$EXCLUDE" --out decks.json.gz
+        run: poetry run python Tools/DeckScoreFit/decks.py --games games.csv.gz --decks "$DECKS" --salt "$SALT" --exclude "$EXCLUDE" --exclude "$EXCLUDE2" --out decks.json.gz
       - name: Read out-of-sample win rates
         run: poetry run python Tools/DeckScoreFit/games.py --games games.csv.gz --decks decks.json.gz --out games.json.gz
       - name: Run the three heads
