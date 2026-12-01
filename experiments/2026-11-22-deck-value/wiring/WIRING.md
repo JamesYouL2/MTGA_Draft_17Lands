@@ -87,3 +87,32 @@ reading.
 Time per call is reported, not ruled on. The port check measured a mean of
 0.26 s per pick locally. If the CI figure is over 1 s, the PR says so and a
 speed fix comes before the hand-over.
+
+## Result (run 46734820138): holds
+
+The report script prints the P3CONFIRM word "confirmed". By this file's
+rule, the reading is **holds**.
+
+| reading | wiring minus main |
+|---|---|
+| primary: judged on half B, 19 sets | +0.803 points (0.018), +44.9 SEs |
+| judged on half A, same drafts | +0.798 (0.017), +47.5 SEs; 101% survives on B |
+| rank regret (guard) | −0.011 (0.009), −1.2 SEs: slightly better, not worse |
+| missed top | −1.4 SEs |
+| SD regret | +1.2 SEs |
+
+- **Per set:** the gain on half B is positive in all 19 sets, from +0.51 (DSK)
+  to +1.67 (TDM).
+- **Against the prototype:** the gain matches the prototype's +0.81, so the
+  splash term, the 4.34 base and the rounding did not change it.
+- **Power:** gihwr-only reads +2.3 SEs worse on rank regret, so the guard had
+  power.
+- **Time:** 0.616 s per advisor call on a CI runner against main's 0.004, so
+  the blend adds 0.61 s, under the 1 s line. The process ran 4 copies at
+  once, so this overstates a desktop; the port check measured 0.26 s locally.
+- **Lands:** the wiring's pools hold 0.87 more spells (0.014), so it drafts
+  about 0.9 fewer land cards per draft. The deck score values a nonbasic land
+  at zero in a deck of two colors or fewer, and so does the judge, so this run
+  can't price that. The open blind spot from P3DECOMP.md remains.
+
+Full report: reports/wiring.md.
