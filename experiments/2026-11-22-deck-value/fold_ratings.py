@@ -13,6 +13,7 @@ of 2026-11-24; run 45259059583 counted a card once per game).
 """
 
 import argparse
+import csv
 import gzip
 import json
 import os
@@ -22,9 +23,52 @@ TOOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "To
 sys.path.insert(0, os.path.join(TOOLS, "AdvisorReplay"))
 import holdout  # noqa: E402  (puts Tools/DeckScoreFit on the path)
 from decks import deck_hash  # noqa: E402
-from games import ALL, read_games  # noqa: E402
+from games import ALL, _count, read_games  # noqa: E402
 
 SALT = "p3fold"
+TWO_COLORS = "2c"  # land_counts: two-color decks with no splash
+
+
+def land_counts(lines, lands, keep):
+    """{group: {land: [copies in hand, won, copies not drawn, won]}} over the games
+    of decks where keep(deck key), counted as read_games(copies=True) counts.
+
+    A game counts in "All Decks" and in its deck's group: its main colors
+    alone if it has no splash ("WR"), else main colors + splash ("WR+B").
+    A two-color deck with no splash also counts in "2c", every such deck. The
+    groups of read_games mix splash decks into their main colors, where a dual
+    land fixes the splash; a two-color deck's lands are priced on two-color
+    decks alone."""
+    lines = iter(lines)
+    header = next(csv.reader([next(lines)]))
+    col = {name: i for i, name in enumerate(header)}
+    cards = [(n, col[f"deck_{n}"], col.get(f"opening_hand_{n}"), col.get(f"drawn_{n}"),
+              col.get(f"tutored_{n}")) for n in lands if f"deck_{n}" in col]
+    out = {}
+    for fields in csv.reader(lines):
+        if not keep(f"{fields[col['draft_id']]}:{fields[col['build_index']]}"):
+            continue
+        won = fields[col["won"]] == "True"
+        main, splash = fields[col["main_colors"]], fields[col["splash_colors"]]
+        groups = [out.setdefault(ALL, {})]
+        if main:
+            groups.append(out.setdefault(f"{main}+{splash}" if splash else main, {}))
+            if len(main) == 2 and not splash:
+                groups.append(out.setdefault(TWO_COLORS, {}))
+        for name, d, oh, dr, tu in cards:
+            in_deck = _count(fields[d])
+            if not in_deck:
+                continue
+            seen = sum(_count(fields[i]) for i in (oh, dr) if i is not None)
+            unseen = max(in_deck - seen - (_count(fields[tu]) if tu is not None else 0), 0)
+            for g in groups:
+                c = g.setdefault(name, [0, 0, 0, 0])
+                c[0] += seen
+                c[2] += unseen
+                if won:
+                    c[1] += seen
+                    c[3] += unseen
+    return out
 
 
 def main(argv=None):
@@ -34,6 +78,9 @@ def main(argv=None):
     ap.add_argument("--dataset", required=True)
     ap.add_argument("--a", required=True)
     ap.add_argument("--b", required=True)
+    ap.add_argument("--land-counts",
+                    help="Also write half B's copy counts for every land, basics included "
+                         "(wiring/LANDS.md)")
     args = ap.parse_args(argv)
 
     with gzip.open(args.drafts, "rt", encoding="utf-8") as f:
@@ -51,6 +98,14 @@ def main(argv=None):
     for path, counts in ((args.a, folds[1]), (args.b, folds[2])):
         with gzip.open(path, "wt", encoding="utf-8") as f:
             json.dump(holdout.rebuilt(data, counts, whole), f)
+    if args.land_counts:
+        lands = {"Plains", "Island", "Swamp", "Mountain", "Forest"} | {
+            c.get("name", "").split(" // ")[0]
+            for c in data["card_ratings"].values() if "Land" in c.get("types", [])}
+        with gzip.open(args.games, "rt", encoding="utf-8", newline="") as f:
+            counts = land_counts(f, lands, lambda key: fold_of(key) == 2)
+        with gzip.open(args.land_counts, "wt", encoding="utf-8") as f:
+            json.dump(counts, f)
     games = [sum(c[0] for c in folds[i].get(ALL, {}).values()) for i in range(3)]
     total = sum(games)
     print(f"Games in hand: sampled drafts {games[0] / total:.1%}, half A {games[1] / total:.1%}, "

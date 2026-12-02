@@ -1,0 +1,130 @@
+# experiments/2026-11-22-deck-value/wiring/LANDS.md: what the nonbasic lands the
+# deck-value wiring skips cost, priced by their half-B draw effects against the
+# deck's basics. Same drafts (salt wire1, first 500 per set) and rating halves
+# as run 46734820138; main (d55b3e7) and wiring (37bf979) only.
+# Runs on a push that changes this file on exp/deck-value-wiring.
+name: Deck value wiring land check
+
+on:
+  push:
+    branches: [exp/deck-value-wiring]
+    paths: [.github/workflows/deck-value-lands.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BASE_SHA: d55b3e720e7d25b6cc0d5d3fa3ff11042d3fdebe
+  HEAD_REF: feat/deck-value-wiring
+  HEAD_SHA: 37bf979
+  OLD_RUN: "46734820138"
+
+jobs:
+  sim:
+    name: Lands ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      DRAFTS: "500"
+      PARTS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - name: Copy the app at main and at the wiring
+        run: |
+          git -C app-repo merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          mkdir -p copies/main copies/wiring
+          git -C app-repo archive "$BASE_SHA" src | tar -x -C copies/main
+          git -C app-repo archive "$HEAD_SHA" src | tar -x -C copies/wiring
+          test -f copies/wiring/src/advisor/deck_value.py
+          rm -rf app-repo
+      - name: Sample the same drafts, build the same halves, count half B's lands
+        run: |
+          curl -fsSL --retry 3 -o dump.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          if [ -f "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" ]; then
+            cp "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" dataset.json.gz
+          else
+            curl -fsSL --retry 3 -o dataset.json.gz \
+              "https://unrealities.github.io/MTGA_Draft_17Lands/${SET}_PremierDraft_All_Data.json.gz"
+          fi
+          mkdir -p "out/counts/$SET"
+          poetry run python Tools/AdvisorReplay/sample.py --dump dump.csv.gz --drafts 3000 --salt wire1 --out drafts.json.gz
+          poetry run python experiments/2026-11-22-deck-value/fold_ratings.py --games games.csv.gz \
+            --drafts drafts.json.gz --dataset dataset.json.gz --a ratings_a.json.gz --b ratings_b.json.gz \
+            --land-counts "out/counts/$SET/land-counts-B.json.gz" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm dump.csv.gz games.csv.gz
+      - name: Simulate main and wiring on half A, judged on half B, lands saved
+        shell: bash
+        run: |
+          task() {
+            n=$(( (DRAFTS + PARTS - 1) / PARTS ))
+            common="--drafts drafts.json.gz --dataset ratings_a.json.gz --judge ratings_b.json.gz --set $SET --heads main"
+            case "$1" in
+              main) poetry run python experiments/2026-11-22-deck-value/land_decomp.py \
+                      --src copies/main $common --label main --limit "$DRAFTS" --out out/main ;;
+              *) poetry run python experiments/2026-11-22-deck-value/land_decomp.py --src copies/wiring $common \
+                      --label wiring --first $(( $1 * n )) --limit "$n" --out "out/part$1" ;;
+            esac
+          }
+          export -f task
+          { echo main; seq 0 $(( PARTS - 1 )); } | xargs -P "$PARTS" -I{} bash -c 'task {}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lands-${{ matrix.set }}
+          path: out/
+
+  report:
+    needs: sim
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lands-*
+          path: results
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: wiring-*
+          path: old
+          run-id: ${{ env.OLD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Report
+        run: |
+          old=""
+          [ -d old ] && old="--old old"
+          poetry run python experiments/2026-11-22-deck-value/land_report.py results $old --json lands.json \
+            | tee lands.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: lands-report
+          path: |
+            lands.md
+            lands.json
