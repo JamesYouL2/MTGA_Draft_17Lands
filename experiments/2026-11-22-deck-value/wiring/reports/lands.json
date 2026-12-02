@@ -1,0 +1,49 @@
+{
+ "gain": [
+  0.8029016952633397,
+  0.017888078991403544
+ ],
+ "cost_2": [
+  -0.2717248400417245,
+  0.013618667849115173
+ ],
+ "cost_all": [
+  -0.24361824096332904,
+  0.014109864415352414
+ ],
+ "adjusted": [
+  0.5311768552216151,
+  0.022115151299484225
+ ],
+ "adjusted_all": [
+  0.5592834543000107,
+  0.021894977020635885
+ ],
+ "reading": "mixed",
+ "rows": {
+  "main": {
+   "pool nonbasic lands": 3.888370613802608,
+   "deck nonbasic lands (copies)": 1.9292907876603413,
+   "decks of 3+ colors": 0.0022262270751616663,
+   "land credit, 1-2 colors": 0.5430237735228888,
+   "land credit, every deck": 0.5528704551628639
+  },
+  "wiring": {
+   "pool nonbasic lands": 3.023216368069543,
+   "deck nonbasic lands (copies)": 1.1136435916463479,
+   "decks of 3+ colors": 0.014417470581999364,
+   "land credit, 1-2 colors": 0.2733558079482452,
+   "land credit, every deck": 0.3113311437679973
+  }
+ },
+ "reproduction": {
+  "main": [
+   9464,
+   9464
+  ],
+  "wiring": [
+   9464,
+   9464
+  ]
+ }
+}

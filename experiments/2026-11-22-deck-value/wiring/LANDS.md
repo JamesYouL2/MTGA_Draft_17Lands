@@ -90,3 +90,31 @@ With G the deck win-rate gain in this run and C the land credit difference
   it waits is the owner's call.
 - **mixed:** the PR states the cost. A land term becomes the next deck-value
   follow-up, not a blocker.
+
+## Result (run 46782062870): mixed
+
+| reading | wiring minus main, win-rate points (SE) |
+|---|---|
+| deck win rate on half B (G) | +0.803 (0.018), +44.9 SEs |
+| land credit, decks of one or two colors (C) | −0.272 (0.014), −20.0 SEs |
+| **primary: deck win rate plus land credit** | **+0.531 (0.022), +24.0 SEs** |
+| land credit, every deck | −0.244 (0.014), −17.3 SEs |
+
+- **Reading:** the primary clears 3 SEs easily, but C is 34% of G: over the
+  quarter that "small" allows, under the half that "needed" requires. Mixed.
+- **Check:** every draft's deck and grade match run 46734820138 (main
+  9464/9464, wiring 9464/9464).
+- **Where the cost comes from:** the wiring's decks play 1.11 nonbasic land
+  copies per draft against main's 1.93 (pools 3.02 against 3.89). A copy is
+  worth about +0.28 points on average, so the lands main plays are mostly
+  worth having, though some are worth less than a basic (Brokers Hideout
+  −0.78, Escape Tunnel −1.07).
+- **Uncredited:** 8.3% of main's land copies and 6.8% of the wiring's got no
+  credit, nearly all in KTK and TDM, where few decks are two colors with no
+  splash. Main loses more of them, so if they are worth what the rest are,
+  C is understated by about 0.02 points.
+- **Three colors:** almost no simulated deck has three colors (main 0.2%,
+  wiring 1.4%), so crediting every deck changes little.
+
+Per the rule: the wiring PR states the cost, and a land term in deck value is
+the next deck-value follow-up, not a blocker. Full report: reports/lands.md.
