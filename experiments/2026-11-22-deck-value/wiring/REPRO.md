@@ -34,3 +34,11 @@ repro_report.py comparing each draft's half-B grade and deck win with run
 - **Does not reproduce:** WIRING.md's rule is applied to this run's own numbers
   (holds if primary >= 3 SE and rank regret < 3 SE), the PR cites this run, and
   the differing drafts are inspected before handing it over.
+
+## Result (run 47402320882, 2026-12-04)
+
+**Reproduces.** Every draft graded in both runs got the same half-B grade and
+deck win: main 9464/9464, wiring 9464/9464, gihwr-only 9464/9464. The numbers
+are run 46734820138's: wiring +0.803 points on half B (44.9 SE), rank regret
+-1.2 SE, gihwr-only +2.3 SE worse on rank regret. 0.72 s per advisor call on a
+CI runner (main 0.004). Report: reports/repro.md.
