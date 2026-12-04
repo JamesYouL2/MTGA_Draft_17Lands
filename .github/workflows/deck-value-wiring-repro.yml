@@ -1,0 +1,131 @@
+# experiments/2026-11-22-deck-value/wiring/REPRO.md: WIRING.md rerun on 4.35,
+# feat/deck-value-wiring merged with 4.35 (1a41b0d) against main (8125d6a), on the same drafts
+# (salt wire1, first 500 per set), with half-A ratings driving the advisors and
+# half-B ratings judging their simulated decks, as in P3CONFIRM.md.
+# Runs on a push that changes this file on exp/deck-value-wiring.
+name: Deck value wiring reproduction on 4.35
+
+on:
+  push:
+    branches: [exp/deck-value-wiring]
+    paths: [.github/workflows/deck-value-wiring-repro.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BASE_SHA: 8125d6ac5a20bfaa5dc74c373e5f81908010ebf3
+  HEAD_REF: feat/deck-value-wiring
+  HEAD_SHA: 1a41b0da6231305e871c2d39f13915c07bda8584
+  OLD_RUN: "46734820138"
+
+jobs:
+  sim:
+    name: Wiring ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      DRAFTS: "500"
+      PARTS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - name: Copy the app at main, at the wiring, and main as gihwr-only
+        run: |
+          git -C app-repo merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+          mkdir -p copies/main copies/wiring copies/gihwr-only
+          git -C app-repo archive "$BASE_SHA" src | tar -x -C copies/main
+          git -C app-repo archive "$HEAD_SHA" src | tar -x -C copies/wiring
+          test -f copies/wiring/src/advisor/deck_value.py
+          cp -r copies/main/src copies/gihwr-only/src
+          patch -p1 -d copies/gihwr-only < experiments/2026-11-21-simulated-draft/heads/gihwr-only.patch
+          rm -rf app-repo
+      - name: Sample fresh drafts and build the two rating halves
+        run: |
+          curl -fsSL --retry 3 -o dump.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          if [ -f "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" ]; then
+            cp "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" dataset.json.gz
+          else
+            curl -fsSL --retry 3 -o dataset.json.gz \
+              "https://unrealities.github.io/MTGA_Draft_17Lands/${SET}_PremierDraft_All_Data.json.gz"
+          fi
+          poetry run python Tools/AdvisorReplay/sample.py --dump dump.csv.gz --drafts 3000 --salt wire1 --out drafts.json.gz
+          poetry run python experiments/2026-11-22-deck-value/fold_ratings.py --games games.csv.gz \
+            --drafts drafts.json.gz --dataset dataset.json.gz --a ratings_a.json.gz --b ratings_b.json.gz \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          rm dump.csv.gz games.csv.gz
+      - name: Replay and simulate main, gihwr-only and wiring on half A, judged on half B
+        shell: bash
+        run: |
+          task() {
+            n=$(( (DRAFTS + PARTS - 1) / PARTS ))
+            common="--drafts drafts.json.gz --dataset ratings_a.json.gz --judge ratings_b.json.gz --replay --set $SET --heads main"
+            case "$1" in
+              main|gihwr-only) poetry run python experiments/2026-11-22-deck-value/p3_decomp.py \
+                      --src "copies/$1" $common --label "$1" --limit "$DRAFTS" --out "out/$1" ;;
+              *) poetry run python experiments/2026-11-22-deck-value/p3_decomp.py --src copies/wiring $common \
+                      --label wiring --first $(( $1 * n )) --limit "$n" --out "out/part$1" ;;
+            esac
+          }
+          export -f task
+          { echo main; echo gihwr-only; seq 0 $(( PARTS - 1 )); } | xargs -P "$PARTS" -I{} bash -c 'task {}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repro-${{ matrix.set }}
+          path: out/
+
+  report:
+    needs: sim
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: repro-*
+          path: results
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wiring-*
+          path: old
+          run-id: ${{ env.OLD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Report
+        run: |
+          poetry run python experiments/2026-11-22-deck-value/p3c_report.py results --head wiring \
+            --title "Deck value wiring on 4.35 (REPRO.md)" --json repro.json \
+            | tee repro.md >> "$GITHUB_STEP_SUMMARY"
+          poetry run python experiments/2026-11-22-deck-value/repro_report.py results old \
+            | tee -a repro.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: repro-report
+          path: |
+            repro.md
+            repro.json
