@@ -60,3 +60,28 @@ is no worse than -2 SE and rank regret is less than +2 SE worse; otherwise
 regret guard missed 20% score noise in earlier power checks). Before any PR, the
 proposed removal set gets its own confirmation run on a fresh salt with 500
 drafts per set, under the same rule.
+
+## Result (run 47440808268, 2026-12-05)
+
+Input check passed: main matched run 47402320882 on 23,670 of 23,670 drafts.
+Power check: gihwr-only reads +2.8 SE worse on rank regret. Head minus the
+wiring, half B:
+
+| head | primary | rank regret | top card changed | reading |
+|---|---|---|---|---|
+| no-offcolor | -0.383 (0.021), -18.3 SE | +1.7 SE | 15.0% | keep |
+| no-offcolor-w2 | -0.403 (0.023), -17.5 SE | +1.4 SE | 15.5% | keep |
+| no-onlane | -0.018 (0.009), -1.9 SE | -0.4 SE | 1.2% | remove (at the line) |
+| no-offcolor-onlane | -0.517 (0.023), -22.4 SE | +1.7 SE | 16.8% | keep |
+| no-power | -0.054 (0.015), -3.6 SE | -1.0 SE | 4.2% | keep |
+
+- Item 1: keep the off-color rules. Removing them gives back about half the
+  wiring's gain, worse in all 19 sets; weight 2 does not help (-1.1 SE against
+  weight 1). Without them the pools hold about 3 fewer on-color spells and the
+  decks splash more (+0.95 splash spells) and have more colors (+0.27).
+- Item 2: `no-onlane` passes by the letter of the rule, at -1.9 SE on half B
+  (-2.4 SE on half A). The combined head fails, so nothing is proposed together.
+- Item 3: keep the power bonus.
+
+Per the rule, `no-onlane` alone would need a fresh-salt confirmation at 500
+drafts per set before a PR.
