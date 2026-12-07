@@ -48,3 +48,22 @@ off-color cards; per set and per pick band.
 
 If supported, the level with the larger gap goes to a CI head run: the wiring
 with those fillers, with and without the off-color rules, judged as ABLATE.md.
+
+## Result (run 47731739964, 2026-12-07, 19 sets, 57,293 pack states)
+
+**Registered reading: mixed.** Lower-rated fillers push off-color cards down
+steadily, by about 0.09 SD per half SD of filler rating, in every set: `m05`
++0.090 (SE 0.002), `m10` +0.186 (SE 0.002), just under the 0.20 bar. They make
+on-color depth count (on-color cards worth more than 0.05: 36.6% at `mean`,
+47.5% at `m05`, 62.1% at `m10`), and an off-color card tops the pack's value
+less often (21.5%, 15.9%, 13.5%). But the case the off-color rules decide
+barely moves: a strong off-color card beats a weak on-color card in the same
+pack 33.2% of the time at `mean`, 30.5% at `m05`, 32.4% at `m10`. Lower fillers
+raise strong off-color cards' value as well (mean off-color value -0.007,
++0.005, +0.022), since a splash or a pair switch now displaces weaker fillers.
+
+Neither filler color (FILLERS.md) nor filler quality makes deck value do what
+the off-color rules do. Those rules cut an off-color card's score to 1-5% in
+packs 2-3; deck value, blended at 1 SD of the pack's scores, moves off-color
+cards by fractions of an SD under any of these filler choices. By the rule, no
+head run follows.
