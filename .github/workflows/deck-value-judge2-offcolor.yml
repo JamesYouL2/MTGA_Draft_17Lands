@@ -1,0 +1,82 @@
+# experiments/2026-11-22-deck-value/judge2/JUDGE2.md: grade the off-color
+# heads (wiring/OFFCOLOR.md, run 47903990839) with the second judge fitted in
+# run 47905228999. Runs on a push that changes this file on
+# exp/deck-value-wiring, or by dispatch.
+name: Deck value second judge, off-color heads
+
+on:
+  push:
+    branches: [exp/deck-value-wiring]
+    paths: [.github/workflows/deck-value-judge2-offcolor.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  HEAD_REF: feat/deck-value-wiring
+  MAIN_SHA: 8125d6ac5a20bfaa5dc74c373e5f81908010ebf3
+  JUDGE_RUN: "47905228999"
+  PREP_RUN: "47858854299"
+  REPRO_RUN: "47402320882"
+  OFFCOLOR_RUN: "47903990839"
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/download-artifact@v4
+        with:
+          name: judge2-report
+          path: judge
+          run-id: ${{ env.JUDGE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prep-*
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: repro-*
+          path: repro
+          run-id: ${{ env.REPRO_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: off-*
+          path: offcolor
+          run-id: ${{ env.OFFCOLOR_RUN }}
+          github-token: ${{ github.token }}
+      - name: Grade the off-color heads
+        run: |
+          mkdir -p copies/main
+          git -C app-repo archive "$MAIN_SHA" src | tar -x -C copies/main
+          J=experiments/2026-11-22-deck-value/judge2/judge2_apply.py
+          poetry run python $J judge/judge2.json prep copies/main \
+            --compare "flat-0.02 - wiring" offcolor,repro flat-0.02 wiring \
+            --compare "flat-0.10 - wiring" offcolor,repro flat-0.10 wiring \
+            --compare "flat-0.30 - wiring" offcolor,repro flat-0.30 wiring \
+            --compare "pips - wiring" offcolor,repro pips wiring \
+            --json judge2-offcolor.json | tee judge2-offcolor.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: judge2-offcolor-report
+          path: |
+            judge2-offcolor.md
+            judge2-offcolor.json
