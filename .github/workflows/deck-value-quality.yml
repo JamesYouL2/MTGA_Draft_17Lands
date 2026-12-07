@@ -1,0 +1,105 @@
+# experiments/2026-11-22-deck-value/wiring/QUALITY.md: deck value with fillers
+# rated at the set mean, mean - 0.5 SD and mean - 1 SD, on drafters' real pools
+# (salt fillerq1, 120 drafts per set), with the wiring's src/ (1a41b0d).
+# Runs on a push that changes this file on exp/deck-value-wiring.
+name: Deck value filler quality
+
+on:
+  push:
+    branches: [exp/deck-value-wiring]
+    paths: [.github/workflows/deck-value-quality.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HEAD_REF: feat/deck-value-wiring
+  WIRING_SHA: 1a41b0da6231305e871c2d39f13915c07bda8584
+
+jobs:
+  check:
+    name: Quality ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      DRAFTS: "120"
+      PARTS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - name: Copy the wiring's src
+        run: |
+          mkdir -p copies/wiring
+          git -C app-repo archive "$WIRING_SHA" src | tar -x -C copies/wiring
+          rm -rf app-repo
+      - name: Sample drafts
+        run: |
+          curl -fsSL --retry 3 -o dump.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          if [ -f "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" ]; then
+            cp "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" dataset.json.gz
+          else
+            curl -fsSL --retry 3 -o dataset.json.gz \
+              "https://unrealities.github.io/MTGA_Draft_17Lands/${SET}_PremierDraft_All_Data.json.gz"
+          fi
+          poetry run python Tools/AdvisorReplay/sample.py --dump dump.csv.gz --drafts "$DRAFTS" --salt fillerq1 --out drafts.json.gz
+          rm dump.csv.gz
+      - name: Deck values at three filler ratings
+        shell: bash
+        run: |
+          task() {
+            n=$(( (DRAFTS + PARTS - 1) / PARTS ))
+            poetry run python experiments/2026-11-22-deck-value/wiring/quality_check.py --src copies/wiring \
+              --drafts drafts.json.gz --dataset dataset.json.gz --set "$SET" \
+              --first $(( $1 * n )) --limit "$n" --out "out/part$1.json"
+          }
+          export -f task
+          mkdir -p out
+          seq 0 $(( PARTS - 1 )) | xargs -P "$PARTS" -I{} bash -c 'task {}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quality-${{ matrix.set }}
+          path: out/
+
+  report:
+    needs: check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: quality-*
+          path: results
+      - name: Report
+        run: |
+          poetry run python experiments/2026-11-22-deck-value/wiring/quality_report.py results --json quality.json \
+            | tee quality.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: quality-report
+          path: |
+            quality.md
+            quality.json
