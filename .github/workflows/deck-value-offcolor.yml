@@ -3,7 +3,7 @@
 # (wiring/abl_heads.py), on the first 250 of the wire1 drafts per set.
 # The wiring itself, main and gihwr-only come from run 47402320882 on the same
 # drafts and rating halves (it reproduced 46734820138 draft for draft).
-# Runs on a push that changes this file on exp/deck-value-wiring.
+# Runs on a push that changes this file on exp/deck-value-wiring (or by dispatch).
 name: Deck value wiring with simpler off-color rules
 
 on:
