@@ -1,0 +1,143 @@
+# experiments/2026-11-22-deck-value/judge2/JUDGE2.md: fit the second judge
+# (deck score plus composition counts) on half-B decks of 19 sets, check it on
+# held-out sets, and grade the decks of earlier runs with it.
+# Runs on a push that changes this file on exp/deck-value-wiring, or by dispatch.
+name: Deck value second judge
+
+on:
+  push:
+    branches: [exp/deck-value-wiring]
+    paths: [.github/workflows/deck-value-judge2.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  HEAD_REF: feat/deck-value-wiring
+  MAIN_SHA: 8125d6ac5a20bfaa5dc74c373e5f81908010ebf3
+  PREP_RUN: "47858854299"
+  REPRO_RUN: "47402320882"
+  ABLATE_RUN: "47440808268"
+  LANDTERM_RUN: "47858854299"
+
+jobs:
+  features:
+    name: Decks ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - name: Sample decks and compute their features on half-B ratings
+        run: |
+          mkdir -p copies/main feat
+          git -C app-repo archive "$MAIN_SHA" src | tar -x -C copies/main
+          rm -rf app-repo
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          poetry run python Tools/DeckScoreFit/decks.py --games games.csv.gz --decks 50000 --salt judge2 \
+            --out decks.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          poetry run python Tools/DeckScoreFit/features.py --src copies/main --decks decks.json.gz \
+            --dataset "prep/$SET/ratings_b.json.gz" --set "$SET" --out "feat/$SET.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feat-${{ matrix.set }}
+          path: feat/
+
+  judge:
+    needs: features
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feat-*
+          path: feat
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prep-*
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: repro-*
+          path: repro
+          run-id: ${{ env.REPRO_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: abl-*
+          path: ablate
+          run-id: ${{ env.ABLATE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lt-*
+          path: landterm
+          run-id: ${{ env.LANDTERM_RUN }}
+          github-token: ${{ github.token }}
+      - name: Fit and check the judge
+        run: |
+          poetry run python experiments/2026-11-22-deck-value/judge2/judge2_fit.py feat --drafts prep \
+            --out judge2.json | tee judge2-fit.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Grade earlier runs' decks
+        run: |
+          mkdir -p copies/main
+          git -C app-repo archive "$MAIN_SHA" src | tar -x -C copies/main
+          J=experiments/2026-11-22-deck-value/judge2/judge2_apply.py
+          poetry run python $J judge2.json prep copies/main \
+            --compare "wiring - main" repro wiring main \
+            --compare "gihwr-only - wiring" repro gihwr-only wiring \
+            --compare "no-offcolor - wiring" ablate,repro no-offcolor wiring \
+            --compare "no-offcolor-w2 - wiring" ablate,repro no-offcolor-w2 wiring \
+            --compare "no-onlane - wiring" ablate,repro no-onlane wiring \
+            --compare "no-offcolor-onlane - wiring" ablate,repro no-offcolor-onlane wiring \
+            --compare "no-power - wiring" ablate,repro no-power wiring \
+            --compare "land head - wiring" landterm,repro landterm wiring \
+            --json judge2-readings.json | tee judge2-readings.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: judge2-report
+          path: |
+            judge2.json
+            judge2-fit.md
+            judge2-readings.md
+            judge2-readings.json
