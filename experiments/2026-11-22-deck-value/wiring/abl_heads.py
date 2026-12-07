@@ -1,4 +1,4 @@
-"""Build the ablation heads of wiring/ABLATE.md from a copy of the wiring's src/.
+"""Build the ablation heads of wiring/ABLATE.md and OFFCOLOR.md from a copy of the wiring's src/.
 
     python abl_heads.py SRC_PARENT OUT_PARENT HEAD
 
@@ -23,7 +23,23 @@ NO_POWER = (
 ONLANE_OLD = "                    base_score *= 1.1\n"
 ONLANE_NEW = "                    pass  # ablation: no on-lane bonus\n"
 
+# OFFCOLOR.md: the off-color rules simplified. Packs 2-3 only (pack 1 returns
+# before this); every off-color card gets one multiplier, or one by pip count.
+OFF_ANCHOR = "        if not is_on_lane:\n"
+
+
+def flat(x):
+    return (OFF_ANCHOR, OFF_ANCHOR + f'            return {x}, "Off-Color"  # simplification: one multiplier\n')
+
+
+PIPS = (OFF_ANCHOR, OFF_ANCHOR + '            return (0.3 if off_color_pips == 1 else 0.01), "Off-Color"'
+        '  # simplification: by pips\n')
+
 HEADS = {
+    "flat-0.02": [flat(0.02)],
+    "flat-0.10": [flat(0.10)],
+    "flat-0.30": [flat(0.30)],
+    "pips": [PIPS],
     "no-offcolor": [NO_OFFCOLOR],
     "no-offcolor-w2": [NO_OFFCOLOR, WEIGHT_2],
     "no-onlane": [(ONLANE_OLD, ONLANE_NEW)],

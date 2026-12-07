@@ -100,17 +100,19 @@ def main(argv=None):
     ap.add_argument("results")
     ap.add_argument("base")
     ap.add_argument("--json")
+    ap.add_argument("--heads", nargs="+", default=HEADS, help="Heads to read (default: ABLATE.md's)")
+    ap.add_argument("--title", default="Deck value wiring ablations (ABLATE.md)")
     args = ap.parse_args(argv)
     new, seconds = load(args.results)
     old, _ = load(args.base)
     sets = {}
     for code in set(new) | set(old):
         sets[code] = {**old.get(code, {}), **new.get(code, {})}
-    heads = [h for h in HEADS if any(h in lab for lab in sets.values())]
+    heads = [h for h in args.heads if any(h in lab for lab in sets.values())]
     sets = restrict(sets, heads + [k for lab in sets.values() for k in lab if k.startswith("check-")])
     rep = {"sets": sorted(sets), "heads": {}}
 
-    print("# Deck value wiring ablations (ABLATE.md)\n")
+    print(f"# {args.title}\n")
     print(f"{len(sets)} sets; every reading is head minus the wiring, paired by draft. "
           "Process hours: " + ", ".join(f"{h} {s / 3600:.1f}" for h, s in sorted(seconds.items())) + "\n")
     print("| head | primary: judged on half B | half A, same drafts | rank regret (guard) | "
