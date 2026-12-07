@@ -50,3 +50,26 @@ by pick band.
 If supported, the candidate fix is lane fillers (B) or similar, judged as a
 wiring head with and without the off-color rules on CI. If not, the off-color
 loss has another cause, and the castability rules stay as they are.
+
+## Result (2026-12-06, local, 120 drafts per set, 9,053 pack states)
+
+**Registered reading: not supported.** The gap is real but small: off-color
+cards' z(A) − z(B) = +0.033 SD (SE 0.005), under the 0.10 bar. It does fade
+with the fillers as the guess predicts (P2 picks 1-5 +0.055, P3 picks 6+
++0.011), and it is larger in TMT (+0.036) and DSK (+0.044), where the ablation
+hurt most, than in LTR (+0.019). With lane fillers an off-color card tops the
+pack's value less often (TMT 20.9% to 14.2%, DSK 20.6% to 13.7%, LTR 21.6% to
+18.9%). Colorless fillers contribute, but they are not the main reason deck
+value fails to replace the off-color rules. Report: reports/fillers.md.
+
+Exploratory (after the result, no rule): deck value's differences are small
+(on-color cards average +0.05 to +0.18 points; 45-64% of on-color and 78-95% of
+off-color cards are within 0.05 of zero), so the z-score magnifies them. In
+pack 2 picks 1-5 a top-quartile off-color card is worth about as much as the
+average on-color card (TMT +0.144 vs +0.127, DSK +0.119 vs +0.095, LTR +0.135
+vs +0.122), while a bottom-quartile on-color card is worth less than nothing
+(-0.06 to -0.11): fillers at the set's mean rating assume the rest of the deck
+arrives at average quality for free, so a weak on-color playable can only
+displace a better filler. Next guess: filler quality, not color. Fillers below
+the set mean (the quality of the cards that actually fill decks' last slots)
+would make on-color depth worth something and could restore color discipline.
