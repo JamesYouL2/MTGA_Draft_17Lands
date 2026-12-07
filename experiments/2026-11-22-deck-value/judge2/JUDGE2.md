@@ -79,3 +79,45 @@ register it as a second primary: a head must not lose by 2 SEs on either judge.
 - The thresholds are the engine's, not fitted.
 - Card types and tags come from the app's data; sets without removal tags
   (none among these 19, but check the counts) would read removal as zero.
+
+## Result (run 47905228999, 2026-12-07)
+
+**Valid, at the line.** 450,934 half-B decks, 2.03 million games, 19 sets. The
+pooled held-out log loss is lower with the terms (−0.000104 per game) and lower
+in 14 of 19 sets, exactly the number needed. FIN, SOS, DFT, OTJ and TLA are no
+better. The gain is small: the terms add little a held-out set can see beyond
+the deck score.
+
+Per unit, over a spell of the same deck score (win-rate points):
+
+- creatures +0.32 (14 SE), removal +0.33 (5 SE): both as the rule-target tests
+  found;
+- removal past 6 −0.12 (1.7 SE), short of creatures +0.09, short of removal
+  −0.20, early plays +0.04, short of early plays −0.12, heavy +0.02, heavy past
+  4 −0.09: none at 2 SEs. Cheap plays and the curve read as nothing once
+  creatures and removal are counted.
+
+Deck score: +1.009 win-rate points per point. c0 −0.137.
+
+Readings (reports/judge2-readings.md), head − base, win-rate points:
+
+| comparison | deck score judge | second judge |
+|---|---|---|
+| wiring − main | +0.803 (44.9 SE) | +0.654 (39.5 SE) |
+| gihwr-only − wiring | −1.604 | −1.369 |
+| no-offcolor − wiring | −0.383 | −0.329 |
+| no-offcolor-w2 − wiring | −0.403 | −0.353 |
+| no-onlane − wiring | −0.018 (1.9 SE) | −0.009 (1.1 SE) |
+| no-offcolor-onlane − wiring | −0.517 | −0.442 |
+| no-power − wiring | −0.054 (3.6 SE) | −0.031 (2.2 SE) |
+| land head − wiring | −1.206 | −1.033 |
+
+Every reading keeps its sign, and every one at 2 SEs stays past 2 SEs. The
+second judge runs about 15-20% smaller throughout. That is its flatter slope
+(1.009 points a deck-score point, set by game results, against the simulator's
+win_rate mapping), not composition: the wiring drafts 0.06 fewer creatures and
+0.09 more removal than main, worth about +0.01 points. So the wiring holds on a
+judge that prices creatures and removal, and no earlier verdict changes.
+
+Per the rule above, decisions that touch composition (first, ablating the
+composition bonuses) now register this judge as a second primary.
