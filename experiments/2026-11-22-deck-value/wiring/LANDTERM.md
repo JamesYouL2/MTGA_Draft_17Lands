@@ -81,3 +81,29 @@ split into halves guards against it.
   on the wiring, with the constants, docs and tests, citing this run.
 - **drop:** deck value stays as it is; the wiring PR keeps its land caveat.
 - **mixed:** the result is reported; a variant needs its own registration.
+
+## Result (run 47858854299): drop
+
+| reading | land head minus wiring, win-rate points (SE) |
+|---|---|
+| **primary: deck win rate on half B plus land credit** | **−0.908 (0.025), −36.9 SEs** |
+| deck win rate on half B alone | −1.206 (0.018), −67.7 SEs |
+| land credit alone | +0.298 (0.016), +18.3 SEs |
+| rank regret (guard) | −0.3 SEs (power check: gihwr-only +3.1 SEs) |
+
+- **Reading:** the primary is far below +2 SEs, and negative in 18 of 19
+  sets (NEO +0.35 is the exception; TDM and TMT lose 2.7). Drop.
+- **Constants (half A):** basics' IWD −1.84 points (LTR −0.49 to KTK −4.47),
+  seen share 0.428. A land rated like a basic's IWD + 1.84, i.e. an IWD of 0,
+  is worth about 0.63 deck-score points per copy in V.
+- **What happened:** the credit does what it was built to do: it gets back
+  110% of the wiring's land cost (+0.298 against −0.272), with decks
+  playing 2.57 nonbasic land copies per draft (wiring 1.11, main 1.93) from
+  pools of 5.2. But the spells it gave up cost four times as much: −1.21 on
+  the deck win rate, more than the wiring's whole gain over main. The land
+  head is −0.38 against main on the primary.
+- **Check:** main here matched run 46782062870 on 9464 of 9464 drafts (grade,
+  deck win rate and lands). Process hours: land head 136.0.
+
+Per the rule: deck value stays as it is and the wiring PR keeps its land
+caveat (−0.27 points, a third of its gain). Full report: reports/landterm.md.
