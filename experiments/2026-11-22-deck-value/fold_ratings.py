@@ -81,6 +81,8 @@ def main(argv=None):
     ap.add_argument("--land-counts",
                     help="Also write half B's copy counts for every land, basics included "
                          "(wiring/LANDS.md)")
+    ap.add_argument("--land-counts-a",
+                    help="The same for half A (wiring/LANDTERM.md)")
     args = ap.parse_args(argv)
 
     with gzip.open(args.drafts, "rt", encoding="utf-8") as f:
@@ -98,13 +100,15 @@ def main(argv=None):
     for path, counts in ((args.a, folds[1]), (args.b, folds[2])):
         with gzip.open(path, "wt", encoding="utf-8") as f:
             json.dump(holdout.rebuilt(data, counts, whole), f)
-    if args.land_counts:
-        lands = {"Plains", "Island", "Swamp", "Mountain", "Forest"} | {
-            c.get("name", "").split(" // ")[0]
-            for c in data["card_ratings"].values() if "Land" in c.get("types", [])}
+    lands = {"Plains", "Island", "Swamp", "Mountain", "Forest"} | {
+        c.get("name", "").split(" // ")[0]
+        for c in data["card_ratings"].values() if "Land" in c.get("types", [])}
+    for out_path, half in ((args.land_counts, 2), (args.land_counts_a, 1)):
+        if not out_path:
+            continue
         with gzip.open(args.games, "rt", encoding="utf-8", newline="") as f:
-            counts = land_counts(f, lands, lambda key: fold_of(key) == 2)
-        with gzip.open(args.land_counts, "wt", encoding="utf-8") as f:
+            counts = land_counts(f, lands, lambda key, half=half: fold_of(key) == half)
+        with gzip.open(out_path, "wt", encoding="utf-8") as f:
             json.dump(counts, f)
     games = [sum(c[0] for c in folds[i].get(ALL, {}).values()) for i in range(3)]
     total = sum(games)
