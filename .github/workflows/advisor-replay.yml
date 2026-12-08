@@ -8,6 +8,8 @@ name: Advisor replay
 # (Actions > Advisor replay > Run workflow) to compare a branch with any ref.
 
 on:
+  push:
+    branches: [run/replay-pr-timing]
   pull_request:
     paths:
       - "src/advisor/**"
@@ -48,21 +50,24 @@ env:
   HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
   # Pull requests replay fewer drafts: the value-to-the-deck term makes a pick
   # take about half a second, and 3000 drafts a set would run for most of a day.
-  DRAFTS: ${{ inputs.drafts || (github.event_name == 'pull_request' && '100' || '3000') }}
+  DRAFTS: ${{ inputs.drafts || (github.event_name != 'workflow_dispatch' && '100' || '3000') }}
   SALT: ${{ inputs.salt }}
   SIMULATE: ${{ inputs.simulate && '--simulate' || '' }}
 
 jobs:
   replay:
-    name: Replay ${{ matrix.set }}
+    name: Replay ${{ matrix.set }} vs ${{ matrix.base }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (inputs.holdout || inputs.simulate) && 180 || 60 }}
     strategy:
       fail-fast: false
       matrix:
         set: ${{ fromJSON(inputs.sets || '["DFT", "FDN", "FIN", "FRA", "HOB", "MSH", "SOS", "TDM", "TLA", "TMT"]') }}
+        # Timing only: main as it is now, and the wiring itself (main once #294 merges).
+        base: ["8125d6ac5a20bfaa5dc74c373e5f81908010ebf3", "6e6b0bd29e293ef7e0b1451d28269827312bda4c"]
     env:
       SET: ${{ matrix.set }}
+      BASE: ${{ matrix.base }}
     steps:
       - uses: actions/checkout@v4
       - name: Check out the base to compare with
@@ -117,12 +122,12 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: replay-${{ matrix.set }}
+          name: replay-${{ matrix.set }}-${{ matrix.base }}
           path: results/
 
   report:
     needs: replay
-    if: ${{ !cancelled() }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
