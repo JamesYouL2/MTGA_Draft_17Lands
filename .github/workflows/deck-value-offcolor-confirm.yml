@@ -1,0 +1,166 @@
+# experiments/2026-11-22-deck-value/wiring/OFFCOLOR2.md: fresh-salt confirmation of
+# the flat-0.30 off-color head (OFFCOLOR.md's candidate) against the wiring
+# (1a41b0d), with main and gihwr-only, 500 drafts per set, salt offc2.
+# Runs on a push that changes this file on exp/deck-value-wiring (or by dispatch).
+name: Deck value off-color confirmation
+
+on:
+  push:
+    branches: [exp/deck-value-wiring]
+    paths: [.github/workflows/deck-value-offcolor-confirm.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  HEAD_REF: feat/deck-value-wiring
+  WIRING_SHA: 1a41b0da6231305e871c2d39f13915c07bda8584
+  MAIN_SHA: 8125d6ac5a20bfaa5dc74c373e5f81908010ebf3
+  JUDGE_RUN: "47905228999"
+  SALT: offc2
+
+jobs:
+  sim:
+    name: ${{ matrix.head }} ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+        head: ["base", "flat-0.30"]
+    env:
+      SET: ${{ matrix.set }}
+      HEAD: ${{ matrix.head }}
+      DRAFTS: "500"
+      PARTS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - name: Copy main, the wiring, gihwr-only and the head
+        run: |
+          mkdir -p copies/wiring copies/main copies/gihwr-only
+          git -C app-repo archive "$WIRING_SHA" src | tar -x -C copies/wiring
+          git -C app-repo archive "$MAIN_SHA" src | tar -x -C copies/main
+          cp -r copies/main/src copies/gihwr-only/src
+          patch -p1 -d copies/gihwr-only < experiments/2026-11-21-simulated-draft/heads/gihwr-only.patch
+          python experiments/2026-11-22-deck-value/wiring/abl_heads.py copies/wiring copies/flat-0.30 flat-0.30
+          diff -u copies/wiring/src/advisor/engine.py copies/flat-0.30/src/advisor/engine.py || true
+          rm -rf app-repo
+      - name: Sample fresh drafts and build the two rating halves
+        run: |
+          curl -fsSL --retry 3 -o dump.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          if [ -f "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" ]; then
+            cp "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" dataset.json.gz
+          else
+            curl -fsSL --retry 3 -o dataset.json.gz \
+              "https://unrealities.github.io/MTGA_Draft_17Lands/${SET}_PremierDraft_All_Data.json.gz"
+          fi
+          poetry run python Tools/AdvisorReplay/sample.py --dump dump.csv.gz --drafts 3000 --salt "$SALT" --out drafts.json.gz
+          poetry run python experiments/2026-11-22-deck-value/fold_ratings.py --games games.csv.gz \
+            --drafts drafts.json.gz --dataset dataset.json.gz --a ratings_a.json.gz --b ratings_b.json.gz \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          rm dump.csv.gz games.csv.gz
+          mkdir -p "ratings/$SET" && cp ratings_b.json.gz "ratings/$SET/"
+      - name: Replay and simulate on half A, judged on half B
+        shell: bash
+        run: |
+          task() {
+            n=$(( (DRAFTS + PARTS - 1) / PARTS ))
+            common="--drafts drafts.json.gz --dataset ratings_a.json.gz --judge ratings_b.json.gz --replay --set $SET --heads main"
+            case "$1" in
+              main|gihwr-only) poetry run python experiments/2026-11-22-deck-value/p3_decomp.py \
+                      --src "copies/$1" $common --label "$1" --limit "$DRAFTS" --out "out/$1" ;;
+              check) poetry run python experiments/2026-11-22-deck-value/p3_decomp.py \
+                      --src copies/main $common --label "check-$HEAD" --limit "$DRAFTS" --out out/check ;;
+              *) if [ "$HEAD" = base ]; then src=wiring; else src="$HEAD"; fi
+                 poetry run python experiments/2026-11-22-deck-value/p3_decomp.py --src "copies/$src" $common \
+                      --label "$src" --first $(( $1 * n )) --limit "$n" --out "out/part$1" ;;
+            esac
+          }
+          export -f task
+          { if [ "$HEAD" = base ]; then echo main; echo gihwr-only; else echo check; fi; seq 0 $(( PARTS - 1 )); } \
+            | xargs -P "$PARTS" -I{} bash -c 'task {}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cfm-${{ matrix.head }}-${{ matrix.set }}
+          path: out/
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.head == 'base' }}
+        with:
+          name: crat-${{ matrix.set }}
+          path: ratings/
+
+  report:
+    needs: sim
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_REF }}
+          path: app-repo
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cfm-flat-0.30-*
+          path: results
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cfm-base-*
+          path: base
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: crat-*
+          path: ratings
+      - uses: actions/download-artifact@v4
+        with:
+          name: judge2-report
+          path: judge
+          run-id: ${{ env.JUDGE_RUN }}
+          github-token: ${{ github.token }}
+      - name: Report
+        run: |
+          poetry run python experiments/2026-11-22-deck-value/abl_report.py results base --json confirm.json \
+            --heads flat-0.30 --title "Off-color confirmation: flat-0.30 on fresh drafts (OFFCOLOR2.md)" \
+            --base-name "the base job's main" \
+            | tee confirm.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Second judge
+        run: |
+          mkdir -p copies/main
+          git -C app-repo archive "$MAIN_SHA" src | tar -x -C copies/main
+          poetry run python experiments/2026-11-22-deck-value/judge2/judge2_apply.py judge/judge2.json ratings copies/main \
+            --compare "flat-0.30 - wiring" results,base flat-0.30 wiring \
+            --compare "gihwr-only - wiring" base gihwr-only wiring \
+            --compare "wiring - main" base wiring main \
+            --json confirm-judge2.json | tee confirm-judge2.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: confirm-report
+          path: |
+            confirm.md
+            confirm.json
+            confirm-judge2.md
+            confirm-judge2.json

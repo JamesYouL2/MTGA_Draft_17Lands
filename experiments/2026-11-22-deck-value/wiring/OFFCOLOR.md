@@ -53,3 +53,32 @@ that run draft for draft. Report: abl_report.py with these heads.
   removal) before a PR. A candidate at +3 SEs or more is an improvement, not
   only a simplification, and the confirmation says which.
 - If none qualifies, the rules stay as they are.
+
+## Result (run 47903990839, 2026-12-07)
+
+Input check 18,936 of 18,936; power check gihwr-only +2.8 SE (has power).
+
+| head | primary (half B) | rank regret | second judge (run 47949970589) | reading |
+|---|---|---|---|---|
+| flat-0.02 | −0.002 (−0.3 SE) | +1.0 SE | −0.010 (−1.2 SE) | qualifies |
+| flat-0.10 | +0.002 (+0.2 SE) | +1.5 SE | −0.006 (−0.7 SE) | qualifies |
+| flat-0.30 | +0.012 (+1.4 SE) | +1.7 SE | +0.011 (+1.3 SE) | qualifies, **candidate** |
+| pips | +0.002 (+0.2 SE) | +2.8 SE | −0.001 (−0.2 SE) | fails the guard |
+
+Any single number from 0.02 to 0.30 drafts decks as good as today's dozen
+rules: every flat head is within 0.012 points of the wiring, against the 0.38
+lost with no multiplier at all (ABLATE.md). With deck value in the score the
+exceptions (bomb and premium-removal splashes, specific fixing, double pips)
+add nothing a judge can see. What matters is that off-color cards are marked
+down hard in packs 2 and 3, not by how much within this range. The lower flat
+numbers keep about 0.3 more on-color spells in the pool (pool_on_color +0.30 at
+0.02, +0.04 at 0.30) but the decks come out the same. Every head splashes a
+little less (−0.03 to −0.05 splash spells).
+
+Rank regret rises in every head (+1.0 to +2.8 SE): the replays agree a little
+less often with the drafters' picks. pips crosses the line. flat-0.30 is at
++1.7.
+
+By the rule, flat-0.30 (highest primary) is the candidate. It is not an
+improvement (+1.4 SE < +3). It gets the fresh-salt confirmation (OFFCOLOR2.md)
+before any PR.

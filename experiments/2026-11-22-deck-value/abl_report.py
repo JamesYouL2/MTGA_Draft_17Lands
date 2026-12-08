@@ -102,6 +102,7 @@ def main(argv=None):
     ap.add_argument("--json")
     ap.add_argument("--heads", nargs="+", default=HEADS, help="Heads to read (default: ABLATE.md's)")
     ap.add_argument("--title", default="Deck value wiring ablations (ABLATE.md)")
+    ap.add_argument("--base-name", default="run 47402320882", help="What BASE is, for the input check line")
     args = ap.parse_args(argv)
     new, seconds = load(args.results)
     old, _ = load(args.base)
@@ -154,7 +155,7 @@ def main(argv=None):
                 total += 1
                 same += (judge_win(d), d["sim"]["win"]) == (judge_win(b), b["sim"]["win"])
     rep["input_check"] = (same, total)
-    print(f"Input check: main replayed in each job matches run 47402320882 on {same} of {total} drafts"
+    print(f"Input check: main replayed in each job matches {args.base_name} on {same} of {total} drafts"
           f"{'' if same == total and total else ' -- INPUTS CHANGED, the pairing with the base is not valid'}.\n")
 
     # Power: the guard against a known-worse head on the same drafts.
