@@ -152,7 +152,7 @@ class TestBrainIntegration:
 
     def test_pro_logic_scenarios(self, env, monkeypatch):
         app, log, root = env["app"], env["log"], env["root"]
-        # This checks the castability rules alone. Value to the deck has its
+        # This checks the off-color multiplier alone. Value to the deck has its
         # own tests (test_advisor_engine.py): the scanner wipes this pool as
         # stale, and for an empty pool it rightly prefers the 68% card.
         monkeypatch.setattr(DraftAdvisor, "DECK_VALUE_WEIGHT", 0.0)
@@ -188,19 +188,15 @@ class TestBrainIntegration:
                 score = float(vals[1])
                 scores[name] = score
 
-        # --- VERIFICATION 1: Double Pip Penalty ---
-        # "Red Bomb Double Pip" has 68% GIHWR (Highest in pack).
-        # But we are Green/Black, and it costs {2}{R}{R}.
-        # Score should be strictly penalized by the Pack 2 Discipline logic.
+        # --- Off-color discipline from pack 2 ---
+        # We are Green. Both red and black cards are off-color, so both get the
+        # same multiplier whatever their pips (DraftAdvisor.OFF_COLOR_MULTIPLIER):
+        # the 68% double-pip card stays above the 58% single-pip one, and the
+        # 58% black card falls below the 62% on-color Green Hulk.
         assert "Red Bomb Double Pip" in scores
-        assert scores["Red Bomb Double Pip"] < 20.0
-
-        # --- VERIFICATION 2: Single Pip Splash ---
-        # "Black Removal Single Pip" is {1}{B}. 58% WR.
-        # Because we drafted a Golgari Guildgate, the engine recognizes we have fixing
-        # It bypasses the uncastable penalty and scores ~39.0.
         assert "Black Removal Single Pip" in scores
-        assert scores["Black Removal Single Pip"] > scores["Red Bomb Double Pip"]
+        assert scores["Red Bomb Double Pip"] > scores["Black Removal Single Pip"]
+        assert scores["Green Hulk"] > scores["Black Removal Single Pip"]
 
     def test_wheel_greed_logic(self, env):
         app, log, root = env["app"], env["log"], env["root"]

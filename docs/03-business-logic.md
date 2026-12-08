@@ -36,11 +36,21 @@ castable in the detected lane still influence scores. The larger `1.3x`
 on-lane bonus for a short Pack 3 pool is removed.
 
 From Pack 2 onward, the top two lane colors define off-color requirements.
-Unsupported off-color cards receive `0.05x` in Pack 2 and `0.01x` in Pack 3.
-Double off-color pips with fewer than two fixing cards receive `0.01x`.
-Supported single-pip splashes receive `0.3x`; qualifying bombs and premium
-removal have separate splash allowances. Hybrid requirements are checked per
-symbol, as described in [hybrid-mana.md](hybrid-mana.md).
+Every off-color card receives `0.3x` ("Off-Color"), whatever its pips or the
+pool's fixing. Hybrid requirements are checked per symbol, as described in
+[hybrid-mana.md](hybrid-mana.md).
+
+Until 4.35 this was a dozen rules: `0.05x` in Pack 2 and `0.01x` in Pack 3,
+`0.01x` for double pips without fixing, and `0.3x`–`0.45x` splash allowances
+for bombs, premium removal and cards with specific fixing. With value to the
+deck in the score (section 9), which prices splashes itself, one multiplier
+drafts decks as good on fresh drafts: −0.002 win-rate points (−0.3 SE) by the
+deck score and +0.001 by a judge that also counts creatures and removal,
+rank regret +1.2 SE, 500 drafts in each of 19 sets
+(`experiments/2026-11-22-deck-value/wiring/OFFCOLOR2.md`, run 47950297831).
+Any one value from `0.02x` to `0.3x` did as well; no multiplier at all loses
+0.38 points. The multiplier is tested only with value to the deck: without
+it, an off-color bomb in Pack 2 or 3 is marked down less than before.
 
 ---
 
@@ -52,7 +62,7 @@ Modern Limited is dictated by "Mana Velocity" and "Mana Stability."
 - **Creature Quota:** From Pack 2, creatures receive `1.25x` when the projected creature count is below 13.
 - **Velocity Target:** 7+ "Early Plays" (CMC <= 2 Creatures or cheap interaction).
 - **Velocity Hunger:** The engine projects your final 2-drop count based on your current pool relative to the remaining picks in the draft. If the projection is below 7 entering Pack 2, early plays receive a "Critical: Needs 2-Drops" multiplier (up to 1.5x).
-- **Dynamic Fixing Hunger:** The engine actively monitors whether you are drafting a highly synergistic 2-color deck, or moving towards a "Good Stuff" 3/4-color splash strategy. If the number of drafted off-color playables exceeds your dedicated fixing tools (dual lands, treasures, dorks) by Pack 2, fixing cards receive a massive `1.4x` "Critical: Needs Fixing" multiplier. The optional `1.15x` Premium Fixing and `1.3x` Enables Bomb Splash bonuses are removed in 4.32. Castability splash rules, including Greedy Bomb Splash, remain separate.
+- **Dynamic Fixing Hunger:** The engine actively monitors whether you are drafting a highly synergistic 2-color deck, or moving towards a "Good Stuff" 3/4-color splash strategy. If the number of drafted off-color playables exceeds your dedicated fixing tools (dual lands, treasures, dorks) by Pack 2, fixing cards receive a massive `1.4x` "Critical: Needs Fixing" multiplier. The optional `1.15x` Premium Fixing and `1.3x` Enables Bomb Splash bonuses are removed in 4.32. The deck builder's Greedy Splash (section 10) is separate.
 
 ---
 
