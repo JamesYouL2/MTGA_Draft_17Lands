@@ -41,3 +41,26 @@ A small PR stacked on the wiring (#294): the off-color branch in packs 2 and 3
 becomes one multiplier, 0.30, reason "Off-Color". It is tested only with deck
 value in the score, so it must not land without the wiring: without deck
 value, the off-color rules carry color discipline alone.
+
+## Result (run 47950297831, 2026-12-08)
+
+**Confirmed, as a simplification.** Input check 9,461 of 9,461; power check
+gihwr-only +3.8 SE (has power).
+
+| reading, flat-0.30 − wiring | value |
+|---|---|
+| primary, half B | −0.002 (0.006), −0.3 SE |
+| half A, same drafts | +0.002 (0.005), +0.4 SE |
+| rank regret | +0.0048 (0.0039), +1.2 SE |
+| second judge | +0.001 (0.005), +0.1 SE |
+| top card changed | 1.76% of picks |
+
+Not an improvement (−0.3 SE < +3). Per set the primary runs −0.065 (DSK) to
++0.070 (BLB), 9 of 19 positive. Deck facts barely move (on-color spells in the
+pool +0.05; splash −0.005).
+
+Also on these fresh drafts, wiring − main: +0.819 (48.1 SE) on the deck score
+judge, +0.654 (41.1 SE) on the second judge: a fresh-salt replication of the
+wiring (run 46734820138: +0.803).
+
+Next: the PR stacked on #294.
