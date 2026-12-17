@@ -153,12 +153,15 @@ class TestBrainIntegration:
         app, log, root = env["app"], env["log"], env["root"]
 
         # 1. Establish Green Lane with a Black splash option
-        # 3 Green Hulks + 1 BG Dual Land
-        app.orchestrator.scanner.taken_cards = ["101", "101", "101", "105"]
+        # Eighteen picks before pack 2, pick 5. Only the Guildgate fixes black.
+        # Match the notification below so the scanner retains this draft's pool.
+        app.orchestrator.scanner.current_draft_id = "1"
+        pool = ["101"] * 3 + ["105"] + ["104", "106", "107", "108"] * 3 + ["107", "108"]
+        app.orchestrator.scanner.taken_cards = pool.copy()
 
-        # 2. Simulate Late Pack 2 (Pick 20)
+        # 2. Simulate pack 2, pick 5
         p2p5 = (
-            '[UnityCrossThreadLogger]Draft.Notify {"draftId":"1","SelfPick":20,"SelfPack":2,'
+            '[UnityCrossThreadLogger]Draft.Notify {"draftId":"1","SelfPick":5,"SelfPack":2,'
             '"PackCards":"101,102,103,104"}\n'
         )
         with open(log, "a") as f:
@@ -184,6 +187,7 @@ class TestBrainIntegration:
                 scores[name] = score
 
         # --- VERIFICATION 1: Double Pip Penalty ---
+        assert app.orchestrator.scanner.taken_cards == pool
         # "Red Bomb Double Pip" has 68% GIHWR (Highest in pack).
         # But we are Green/Black, and it costs {2}{R}{R}.
         # Score should be strictly penalized by the Pack 2 Discipline logic.
@@ -193,7 +197,7 @@ class TestBrainIntegration:
         # --- VERIFICATION 2: Single Pip Splash ---
         # "Black Removal Single Pip" is {1}{B}. 58% WR.
         # Because we drafted a Golgari Guildgate, the engine recognizes we have fixing
-        # It bypasses the uncastable penalty and scores ~39.0.
+        # It should rank above the double-pip spell.
         assert "Black Removal Single Pip" in scores
         assert scores["Black Removal Single Pip"] > scores["Red Bomb Double Pip"]
 

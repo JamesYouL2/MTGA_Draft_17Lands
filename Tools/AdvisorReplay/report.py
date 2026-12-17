@@ -32,17 +32,26 @@ PICK_COLUMNS = [
 
 
 def load(paths):
-    """{label: {set: {draft_id: draft}}}, keeping only drafts both labels replayed."""
+    """{label: {set: {draft_id: draft}}}, with common drafts and scored picks."""
     runs = {label: defaultdict(dict) for label in LABELS}
     for path in paths:
         with open(path, encoding="utf-8") as f:
             result = json.load(f)
+        drafts = runs[result["label"]][result["set"]]
         for draft in result["drafts"]:
-            runs[result["label"]][result["set"]][draft["id"]] = draft
+            drafts[draft["id"]] = draft
     for code in set(runs["base"]) | set(runs["head"]):
         both = runs["base"][code].keys() & runs["head"][code].keys()
         for label in LABELS:
             runs[label][code] = {i: runs[label][code][i] for i in sorted(both)}
+        for draft_id in both:
+            base = runs["base"][code][draft_id]
+            head = runs["head"][code][draft_id]
+            shared = {tuple(p[:2]) for p in base["picks"]}.intersection(
+                tuple(p[:2]) for p in head["picks"]
+            )
+            for draft in (base, head):
+                draft["picks"] = [p for p in draft["picks"] if tuple(p[:2]) in shared]
     return runs
 
 
@@ -95,24 +104,37 @@ def _dummies(values):
     return [np.array([float(v == level) for v in values]) for level in levels]
 
 
+def skill_bin(skill):
+    """The drafter's win rate bucket in a bin 0.04 wide from 0.30: 0.30 and 0.32
+    are bin 0, 0.34 and 0.36 bin 1, and so on to bin 11 for 0.74 and above.
+
+    17Lands gives the win rate in steps of 0.02. This counts in whole percentage
+    points, because float division doesn't: (0.42 - 0.30) // 0.04 is 2.0, not 3.
+    """
+    if skill is None:
+        return None
+    points = min(max(round(skill * 100), 30), 74)
+    return (points - 30) // 4
+
+
 def controls(drafts, sets):
     """Intercept plus set, skill bucket and games bucket indicators."""
-    skill = [
-        (
-            None
-            if d["skill"] is None
-            else int((min(max(d["skill"], 0.30), 0.74) - 0.30) // 0.04)
-        )
-        for d in drafts
-    ]
+    skill = [skill_bin(d["skill"]) for d in drafts]
     columns = _dummies(sets) + _dummies(skill) + _dummies([d["games"] for d in drafts])
     return np.column_stack([np.ones(len(drafts)), *columns])
 
 
 def wins_slope(x, wins, ctrl):
     """Δevent wins per +1 SD of x, controlling for ctrl's columns (least squares)."""
-    X = np.column_stack([x / (x.std() or 1.0), ctrl])
-    return np.linalg.lstsq(X, wins, rcond=None)[0][0]
+    if np.ptp(x) == 0:
+        return np.nan
+    scaled = (x - x.mean()) / x.std()
+    # Only variation that remains after controlling for set and player can
+    # identify a slope. A constant missed-top rate has no effect to estimate.
+    residual = scaled - ctrl @ np.linalg.lstsq(ctrl, scaled, rcond=None)[0]
+    if np.allclose(residual, 0):
+        return np.nan
+    return (residual @ (wins - wins.mean())) / (residual @ residual)
 
 
 def within_set(values, sets):
@@ -121,7 +143,8 @@ def within_set(values, sets):
     for code in set(sets):
         idx = [i for i, s in enumerate(sets) if s == code]
         v = values[idx]
-        out[idx] = (v - v.mean()) / (v.std() or 1.0)
+        if np.ptp(v) > 0:
+            out[idx] = (v - v.mean()) / v.std()
     return out
 
 
@@ -139,7 +162,10 @@ def _cell(pair):
 
 
 def pick_table(runs):
-    base, head = flat(runs, "base"), flat(runs, "head")
+    base = [d for d in flat(runs, "base") if d["picks"]]
+    head = [d for d in flat(runs, "head") if d["picks"]]
+    if not base:
+        return "No picks scored by both advisors."
     rows = [("base", base, 2), ("head", head, 2), ("highest GIH WR", head, 4)]
     lines = [
         "Cells are top-1 % / top-3 %: how often the card the drafter took was the "
@@ -175,7 +201,9 @@ def wins_table(runs):
     keep = [
         i
         for i, (b, h) in enumerate(zip(base, head))
-        if is_complete(b) and b["picks"] and h["picks"] and b["deck_score"] is not None
+        if is_complete(b) and b["picks"] and h["picks"]
+        and b["deck_score"] is not None and h["deck_score"] is not None
+        and b["pool_gihwr"] is not None
     ]
     if len(keep) < 100:
         return "Fewer than 100 complete events; no win statistics."
@@ -184,12 +212,26 @@ def wins_table(runs):
     wins = np.array([d["wins"] for d in base])
     ctrl = controls(base, sets)
 
-    def mean_regret(drafts):
-        return np.array([np.mean([p[3] for p in d["picks"]]) for d in drafts])
+    def per_draft(drafts, of_pick):
+        """Each draft's mean of of_pick over its picks."""
+        return np.array([np.mean([of_pick(p) for p in d["picks"]]) for d in drafts])
+
+    def regret(p):
+        return p[3]
+
+    def rank(p):
+        return p[2]
+
+    def missed(p):
+        return float(p[2] != 0)
 
     columns = {
-        "regret: base": mean_regret(base),
-        "regret: head": mean_regret(head),
+        "regret: base": per_draft(base, regret),
+        "regret: head": per_draft(head, regret),
+        "rank: base": per_draft(base, rank),
+        "rank: head": per_draft(head, rank),
+        "missed top: base": per_draft(base, missed),
+        "missed top: head": per_draft(head, missed),
         "deck score: base": within_set(np.array([d["deck_score"] for d in base]), sets),
         "deck score: head": within_set(np.array([d["deck_score"] for d in head]), sets),
         "pool GIH WR": within_set(np.array([d["pool_gihwr"] for d in base]), sets),
@@ -198,12 +240,19 @@ def wins_table(runs):
     def slope(name, idx=slice(None)):
         return wins_slope(columns[name][idx], wins[idx], ctrl[idx])
 
+    def estimate(value):
+        return f"{value:+.3f}" if np.isfinite(value) else "–"
+
     def row(title, what, better):
         b, h = slope(f"{what}: base"), slope(f"{what}: head")
-        se = bootstrap(
-            lambda i: slope(f"{what}: head", i) - slope(f"{what}: base", i), len(wins)
-        )
-        return f"| {title} | {b:+.3f} | {h:+.3f} | **{h - b:+.3f}** ({se:.3f}) | {better} |"
+        delta = "–"
+        if np.isfinite(b) and np.isfinite(h):
+            se = bootstrap(
+                lambda i: slope(f"{what}: head", i) - slope(f"{what}: base", i), len(wins)
+            )
+            precision = f"{se:.3f}" if np.isfinite(se) else "–"
+            delta = f"**{h - b:+.3f}** ({precision})"
+        return f"| {title} | {estimate(b)} | {estimate(h)} | {delta} | {better} |"
 
     return "\n".join(
         [
@@ -218,8 +267,18 @@ def wins_table(runs):
                 "regret",
                 "more negative",
             ),
+            row(
+                "rank regret: how many cards the advisor ranked above the drafter's pick",
+                "rank",
+                "more negative",
+            ),
+            row(
+                "missed top: the share of picks that weren't the advisor's top choice",
+                "missed top",
+                "more negative",
+            ),
             row("final pool's deck score (within set)", "deck score", "more positive"),
-            f"| pool GIH WR, a yardstick (within set) | {slope('pool GIH WR'):+.3f} | | | |",
+            f"| pool GIH WR, a yardstick (within set) | {estimate(slope('pool GIH WR'))} | | | |",
         ]
     )
 
@@ -239,24 +298,90 @@ def per_set_table(runs):
     return "\n".join(lines)
 
 
-def report(runs):
-    return "\n\n".join(
-        [
-            "## Picks",
-            pick_table(runs),
-            "## Event wins",
-            wins_table(runs),
-            "## Top-1 by set (all drafters)",
-            per_set_table(runs),
+def sim_table(runs):
+    """Simulated drafts (replay.py --simulate): the deck win rate each advisor
+    reaches drafting the packs itself, or None if the replays didn't simulate.
+
+    The head's deck is graded by the base's deck score where the base judged it
+    (replay.py --judge), and by the head's own otherwise; see judged."""
+    lines = [
+        "| set | drafts | base | head | head minus base (SE) |",
+        "|---|---|---|---|---|",
+    ]
+    means, ses = [], []
+    for code in sorted(runs["base"]):
+        pairs = [
+            (b["sim"]["win"], b["sim"].get("head_win", runs["head"][code][i]["sim"]["win"]))
+            for i, b in runs["base"][code].items()
+            if b.get("sim") and runs["head"][code][i].get("sim")
         ]
-    )
+        if len(pairs) < 2:
+            continue
+        base, head = np.array(pairs).T
+        diff = head - base
+        se = diff.std(ddof=1) / np.sqrt(len(diff))
+        means.append(diff.mean())
+        ses.append(se)
+        lines.append(
+            f"| {code} | {len(diff)} | {base.mean():.2f} | {head.mean():.2f} | {diff.mean():+.3f} ({se:.3f}) |"
+        )
+    if not means:
+        return None
+    # Each set counts equally.
+    mean, se = np.mean(means), np.sqrt(np.sum(np.square(ses))) / len(ses)
+    lines.append(f"| **all sets, equal weight** | | | | **{mean:+.3f} ({se:.3f})** |")
+    return "\n".join(lines)
+
+
+def judged(runs):
+    """Whether the base graded every simulated deck of the head."""
+    sims = [
+        b["sim"]
+        for code, drafts in runs["base"].items()
+        for i, b in drafts.items()
+        if b.get("sim") and runs["head"][code][i].get("sim")
+    ]
+    return all("head_win" in s for s in sims)
+
+
+def report(runs):
+    parts = [
+        "## Picks",
+        pick_table(runs),
+        "## Event wins",
+        wins_table(runs),
+        "## Top-1 by set (all drafters)",
+        per_set_table(runs),
+    ]
+    sims = sim_table(runs)
+    if sims:
+        parts += [
+            "## Simulated drafts: Suggest Deck's deck as a win rate (%)",
+            "Each advisor drafts the drafter's packs itself (simulate.py), then the "
+            "deck score of Suggest Deck's first deck becomes an expected game win rate. "
+            + (
+                "The base's deck score grades both advisors' decks."
+                if judged(runs)
+                else "**Each advisor's own deck score grades its deck** (the base "
+                "replay had no `--judge`), so a head that changes the deck score or "
+                "its win-rate constants isn't comparable here."
+            ),
+            sims,
+        ]
+    return "\n\n".join(parts)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("results", nargs="+", help="replay.py results, base and head")
     args = parser.parse_args(argv)
-    print(report(load(args.results)))
+    runs = load(args.results)
+    if not runs["base"] or any(
+        not any(draft["picks"] for draft in drafts.values())
+        for drafts in runs["base"].values()
+    ):
+        parser.error("each set needs at least one scored pick shared by base and head")
+    print(report(runs))
 
 
 if __name__ == "__main__":

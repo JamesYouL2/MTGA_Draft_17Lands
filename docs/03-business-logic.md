@@ -82,7 +82,20 @@ The app parses Scryfall community tags to understand a card's functional role. T
 
 ---
 
-## 9. Interactive Deck Building & AI Optimization
+## 9. Value to the Deck
+
+The score also asks how much each card would add to the deck the pool can make.
+
+- **Deck value:** V(pool) is the deck score (section 10C) of the best of Suggest Deck's quick builds for the pool. These are the consistency, curve and greedy builds for each leading color pair, plus the soup build. Splash colors are priced as Suggest Deck prices them. A card's value to the deck is V(pool + card) − V(pool).
+- **Early picks:** Until the pool is full, it is padded with stand-in cards so the builds always have about 23 spells to choose from. There are `round(23 × (41 − cards taken) / 42)` of them: 22 at the first pick, none at the last. Each is a colorless 3-mana creature rated at the set's average GIH WR. Early on, a card adds value when it beats an average card and fits the pool's colors; the padding fades out as real cards replace it.
+- **Blend.** Basic lands and spells marked **Uncastable (Double Pip)** keep their original scores. For the remaining distinct cards, multiply each deck value's z-score by the standard deviation of the original scores (weight `1.0`). If all scores are tied, use a scale of one point. Cards without a value keep their scores. Equal deck values leave the order unchanged. Moves of at least five points appear in the card's reasons, for example **Better for the deck (+7.4)**. Scores can drop below zero.
+- The experiments below measured the original blend before the 4.36 exclusions for basic lands and uncastable spells.
+- **Evidence:** 17Lands ratings were split by draft into two halves. With and without this term, the advisor drafted 500 fresh drafts per set in 19 sets on one half, and the other half judged its decks (run 46734820138). Weight 1 raised the simulated decks' win rate by 0.80 points (45 standard errors), positive in every set. Rerun on 4.35, with the helper as released, every draft's result repeated (run 47402320882). Rank regret, which measures how far below the advisor's top card the drafters' own picks fell, did not get worse (−1.2 SEs). The deck score values nonbasic lands at zero in a deck of two colors or fewer, and the term drafts about one fewer land card per draft. Priced by their 17Lands draw effect against the basics they replace (run 46782062870), the lands its decks give up cost 0.27 points, so the gain net of lands is 0.53 points (24 SEs). A land term in deck value is the planned follow-up.
+- **Cost.** About 0.25 s per pick on average (0.6 s at the 95th percentile). A refresh can reuse the last calculation when the metrics object, pool and pack are unchanged. A change to a copy count or a card's ratings invalidates the calculation.
+
+---
+
+## 10. Interactive Deck Building & AI Optimization
 
 ### A. Frank Karsten Mana Base Engine ("Auto-Lands")
 
@@ -91,7 +104,7 @@ Users can click a single button to perfectly balance their lands using Pro-Tour 
 - **Pip Volume Calculation:** Counts the exact number of specific colored mana symbols.
 - **Universal Fixer Detection:** Explicitly identifies Treasure-makers, Fetchlands, and "Any Color" dorks.
 - **Hybrid Mana Resolution:** Pays hybrid mana (e.g., `{W/U}`) with a color the deck already plays; `{2/U}` and `{U/P}` never force a color. Castability, splash checks, mana allocation and deck labels share these rules; see [hybrid-mana.md](hybrid-mana.md).
-- **Allocation (4.33):** Auto Lands uses the pip-based mana allocation rule directly, without simulating land permutations. It fills `max(0, 40 − spell copies)` land slots, retains nonbasics that fit, moves trimmed nonbasic copies to the sideboard, and replaces the basics. Auto-Optimize is a separate simulation-based action.
+- **Allocation (4.33):** Auto Lands uses the pip-based mana allocation rule directly, without simulating land permutations. It fills `max(0, 40 − spell copies)` land slots, retains nonbasics that fit, moves trimmed nonbasic copies to the sideboard, and replaces the basics.
 - **Splash Starvation Protection:** Strictly caps basic land allocations for splash colors to prevent main-color starvation.
 
 ### B. Monte Carlo Simulation
@@ -108,31 +121,34 @@ Evaluates the user's custom deck by running a **10,000-game Monte Carlo simulati
 
 The deck builder ranks its candidate builds by a deck score:
 
-`75 + 12 × card quality + 3.1 if two colors or fewer − 2.5 per missing fixing card − 10 per missing spell`
+`75 + 12 × card quality + color adjustment − 2.5 per missing fixing card − 10 per missing spell`
 
-- **Card quality** is the mean overall win rate of the deck's spells, in standard deviations from the format mean. A card's win rate in the deck's pair isn't used here: it also carries how the pair does as a whole. The builders still use it to choose cards within a pair.
+- **Card quality** is the mean overall win rate of the deck's spells, in standard deviations from the format mean. The scorer uses its rating fallback when overall data is missing. The builders also use pair win rates to choose cards within a pair.
+- **Color adjustment** is 0 for up to two colors with no splash, −1.5 plus another −0.4 per splash spell copy for up to two main colors with a splash, −3.3 for three main colors, and −5.0 for three main colors with a splash or at least four main colors. A spell counts once per copy if its card colors include any declared splash color. The splash terms appear together in the deck's score notes.
 - **Missing fixing:** for decks of 3+ colors, fixing cards short of one per color beyond the first.
 - **Missing spells:** spells short of a full deck for the pool size, less one.
 
-The weights were fit to about 915,000 17Lands Premier Draft decks over twenty sets, comparing players of similar skill (`Tools/DeckScoreFit`). Curve, evasion, tribal and supported-domain adjustments were worth about zero once card quality was counted, so the score leaves them out. In 4.33, the two-color weight changes from +3.5 to +3.1, the +3.2 supported-domain bonus is removed, and the score-to-record calibration is refitted with overall ratings. The missing-fixing weight is fit instead to which candidate builds drafters chose; see [the deck builder's suggestions before and after](logs/deck-builder-before-after.md).
+The weights were fit to about 915,000 17Lands Premier Draft decks over twenty sets, comparing players of similar skill (`Tools/DeckScoreFit`). Curve, evasion, tribal and supported-domain adjustments were worth about zero once card quality was counted, so the score leaves them out. Version 4.33 switched the fit to overall ratings and removed the supported-domain bonus. Version 4.34 uses decks of up to two colors as the baseline and refits the color adjustments and score-to-record calibration. The missing-fixing weight is fit instead to which candidate builds drafters chose; see [the deck builder's suggestions before and after](logs/deck-builder-before-after.md).
 
 Since 4.33, the Monte Carlo simulation's rates are shown with each build and don't change its score; color screw, mana screw and flood penalties are removed.
 
 Draft suggestions generate Consistent, splash and Domain / Soup candidates; the Tempo candidate is removed in 4.33. The best Safe Core is promoted to first place only when within six score points of the leader; otherwise it stays in score order. There is no longer a separate promotion to second place. Sealed Studio still generates its Aggro/Tempo shell using the quick curve builder.
 
-The **estimated record** (`[Est: 3.5 wins]`) is the expected number of wins for a deck of that score: in Premier Draft, an event that ends at 7 wins or 3 losses; in Traditional Draft, three best-of-three matches.
+The **estimated record** (`[Est: 3.5 wins]`) converts the score to game-win log odds using `0.1503 + 0.05048 × (score − 75)`. It then estimates wins in a Premier Draft event that ends at 7 wins or 3 losses, or in three best-of-three Traditional Draft matches.
+
+Version 4.35 adds a deck-value helper for advisor development. For each distinct card in a pack, it measures how much adding one copy changes the pool's best quick-build score. It tries consistency, curve, splash and soup builds. Early pools receive colorless three-mana creatures rated at the set mean, starting with 22 before the first pick and reaching zero by the last. Both sides of a comparison use the same fillers. Stacked pool entries contribute every copy, and a supplied tier list can rate a card that lacks win-rate data. Live draft picks blend it into the advisor score (section 9).
 
 ### D. On-Demand AI Auto-Optimizer
 
-The Auto-Optimize button tries one-card changes to the current deck in a background task.
+The Auto-Optimize button makes one swap, **Power Up**, in a background task.
 
-- It generates variations: **Play 18 Lands** (one more land), **Play 16 Lands** (one land fewer), **Curve Lower**, **Power Up**, **Fix Mana Base** (swapping a colorless utility land for a basic) and **Optimize Mana** (one basic swapped for another).
-- It simulates 500 games for each variation, one after another, then 10,000 for the one it picks.
-- It picks the variation that maximizes `cast_t2/t3/t4` + `curve_out`, less penalties for `mulligans`, `color_screw`, `mana_screw` and `flood`.
+- The two colors with the most mana symbols among the deck's spell copies determine the GIH win-rate table. Equal pip counts follow WUBRG order. Sideboard spells may use any active spell color, including a splash. Each spell uses its pair rating when available, then its All Decks rating. The lowest-rated main-deck spell and the highest-rated eligible sideboard spell exchange one copy only when both have data and the incoming rate is higher.
+- No simulation chooses the swap. The resulting deck is simulated over 10,000 games for display.
+- Through 4.34 the button simulated up to six kinds of one-card change (Power Up, Curve Lower, 16 or 18 lands, Fix Mana Base, Optimize Mana) over 500 games each and kept the best by a weighted fitness. On 346,299 17Lands decks from 19 sets, always making the Power Up swap raised the deck score by 0.75 win rate points [0.70, 0.79] more than that. A rerun on 345,704 fresh decks repeated it with the guard: +0.75 [0.71, 0.80] over the old button. The guard blocks a swap in 0.84% of decks; on those the plain swap lowered the score by 0.16 on average. A second rerun on 4.34's deck score (with the splash price), 208,567 more fresh decks from 14 sets, gave +0.72 [0.68, 0.77]; the guard blocked 0.95% of swaps, which lowered the score by 0.17 on average. The deck score can't price lands, so the land swaps that were dropped are unjudged; Auto Lands handles the mana base.
 
 ---
 
-## 10. Post-Draft Analysis & Dashboard
+## 11. Post-Draft Analysis & Dashboard
 
 Transitions into a Post-Draft Recap tracking:
 
@@ -142,18 +158,18 @@ Transitions into a Post-Draft Recap tracking:
 
 ---
 
-## 11. Sealed Studio & Shell Generation
+## 12. Sealed Studio & Shell Generation
 
 Added in v4.15, the application includes a dedicated workspace for Sealed deckbuilding.
 
 - **AI Shell Generator:** Because Sealed pools contain 90+ cards, it's difficult to find the correct lane manually. The AI evaluates the pool and generates the Top 3 mathematically optimal 40-card shells on demand:
   1. **Safe 2-Color:** The best 2-color pair, built from its strongest playables.
-  2. **Greedy Splash:** Automatically forces the best off-color Bomb into the deck, adding the pool's useful fixing lands.
+  2. **Greedy Splash:** Automatically forces the best off-color Bomb into the deck, adding the pool's useful fixing lands. Its score uses the same splash adjustment as draft suggestions.
   3. **Aggro/Tempo:** Filters the secondary best color pair through a strict CMC penalty to build a low-to-the-ground deck.
 - **Visual Deckbuilder:** A 1-to-1 recreation of the MTGA client's column-based (CMC sorted) drag-and-drop workspace, complete with real-time image caching via the `ThreadPoolExecutor`.
 
 
-## 12. Evidence and Historical Rating Models
+## 13. Evidence and Historical Rating Models
 
 The [six-rule experiment](../experiments/2026-11-03-rule-targets/RESULTS.md)
 adds creature, removal and early-play shortfall tests to the original three
@@ -180,3 +196,9 @@ measures agreement with the colors drafters played, not the best possible colors
 It identified the pool-order discrepancy fixed in AdvisorReplay for 4.33.
 The live lane rule is unchanged; a stronger card-count yardstick in this
 experiment is not a shipped replacement.
+
+AdvisorReplay's holdout mode compares ratings rebuilt from the same game dump
+with and without the sampled drafts' games. Its draft simulation lets each
+advisor pick from the logged packs, models wheel swaps, and uses the base scorer
+to grade both resulting decks. The simulation reports estimated game win rates
+under those assumptions. See the [AdvisorReplay guide](../Tools/AdvisorReplay/README.md).

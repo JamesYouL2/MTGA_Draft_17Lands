@@ -5,7 +5,22 @@ own first choice at every pick, from the packs the drafter saw, and the app's
 Suggest Deck builds its pool. The first suggested deck's score, as an expected
 game win rate, is the draft's simulated deck win rate. A head and its base
 draft the same packs, so the paired difference measures how much better a deck
-the head's advice drafts, by the deck score's own lights.
+the head's advice drafts, by the deck score's lights.
+
+One grader. Each copy builds its deck with its own Suggest Deck, but a head that
+changes the deck score or its win-rate constants would grade its own decks by a
+different yardstick. So each result keeps the deck's cards, and replay.py
+--judge has the base grade the head's decks too (grade): the report compares
+both advisors' decks by the base's deck score. Only the cards and the pool's
+size go into a grade. The deck's colors, which the score also needs, are read
+from the cards by the grading copy (replay.App.score_deck), for its own decks
+and the other copy's alike, so what a builder reports as its colors can't move
+the result.
+
+Whole drafts only. A Premier Draft has three packs. A draft with no rows at all
+for one of them (the dump has some that stop after pack two) is left out: its
+pool would still be large enough to build a deck from, but not a deck to
+compare.
 
 The packs. In an eight-player pod, the pack at pick p of a round was last seen
 at pick p - 8: picks 1 to 8 see packs the drafter's own picks never touched,
@@ -25,6 +40,7 @@ import math
 from collections import Counter
 
 PLAYERS = 8
+ROUNDS = 3  # packs in a Premier Draft
 
 
 def card_names(draft):
@@ -39,9 +55,8 @@ def forced_picks(draft):
     rows = card_names(draft)
     if not rows:
         return None
-    packs = sorted({k[0] for k in rows})
     picks_per_round = max(k[1] for k in rows)
-    slots = [(r, p) for r in range(1, max(packs) + 1) for p in range(1, picks_per_round + 1)]
+    slots = [(r, p) for r in range(1, ROUNDS + 1) for p in range(1, picks_per_round + 1)]
     out, gap, before = {}, [], Counter()
     for slot in slots:
         if slot not in rows:
@@ -82,21 +97,22 @@ def win_rate(score, scorer):
     return 100.0 / (1.0 + math.exp(-log_odds))
 
 
-def simulate_draft(app, draft, counts, detail=False):
+def simulate_draft(app, draft, counts):
     """The advisor's own draft from these packs and its deck, or None.
 
-    app is replay.App; counts a Counter of what the simulation did. detail also
-    gives the parts of the deck's score (deck_parts)."""
+    app is replay.App; counts a Counter of what the simulation did."""
+    rows = card_names(draft)
+    if {k[0] for k in rows} != set(range(1, ROUNDS + 1)):
+        counts["drafts: a whole pack missing from the dump"] += 1
+        return None
     forced = forced_picks(draft)
     if forced is None:
         counts["drafts: pools don't account for missing picks"] += 1
         return None
-    rows = card_names(draft)
     name = lambda n: app.full_names.get(n, n)  # dump names to dataset names
     picks_per_round = max(k[1] for k in rows)
-    rounds = max(k[0] for k in rows)
     pool, agree, decided, swaps_fired = [], 0, 0, 0
-    for r in range(1, rounds + 1):
+    for r in range(1, ROUNDS + 1):
         pending = {}  # pack slot (pick - 1) % PLAYERS -> swaps
         for p in range(1, picks_per_round + 1):
             if (r, p) in forced:
@@ -129,63 +145,56 @@ def simulate_draft(app, draft, counts, detail=False):
             if mine != theirs:
                 pending[slot].append((mine, theirs))
             counts["picks"] += 1
-    cards = app.cards(pool)
-    score, how, deck = deck_choice(app, cards)
+    pool = app.cards(pool)
+    how, deck = first_deck(app, pool)
     counts[f"decks: {how}"] += 1
-    out = {
-        "score": round(score, 4),
-        "win": round(win_rate(score, app.scorer), 4),
+    return {
+        "win": deck_win(app, deck, len(pool)),
         "agree": agree,
         "decided": decided,
         "wheel_swaps": swaps_fired,
         "deck": how,
+        "cards": [packed(c) for c in deck],
+        "pool_size": len(pool),
     }
-    if detail:
-        out["parts"] = deck_parts(app, deck, len(cards))
-    return out
 
 
-def deck_choice(app, pool):
-    """(score, how, deck) for the first deck the app's Suggest Deck offers for this
-    pool; deck is Suggest Deck's entry, or None for the quick build.
+def first_deck(app, pool):
+    """(how, deck): the first deck the app's Suggest Deck offers for this pool.
 
     Suggest Deck needs 15 spells; a pool short of them falls back to the best
-    quick build, whose score charges for the missing spells."""
+    quick build."""
     decks = app.suggest(pool)
     if decks:
-        deck = next(iter(decks.values()))
-        return deck["rating"], "suggest deck", deck
-    return app.deck_score(pool), "quick build (no suggested deck)", None
+        return "suggest deck", next(iter(decks.values()))["deck_cards"]
+    return "quick build (no suggested deck)", app.quick_build(pool)[1]
 
 
-def deck_rating(app, pool):
-    """(score, how) of deck_choice."""
-    return deck_choice(app, pool)[:2]
+def deck_win(app, deck, pool_size):
+    """The win rate app's deck score gives a finished deck, from its cards alone.
+
+    A deck short of spells for its pool is charged for them by the score."""
+    return round(win_rate(app.score_deck(deck, pool_size), app.scorer), 4)
 
 
-def deck_parts(app, deck, pool_size):
-    """The parts of a Suggest Deck entry's score, and a few plain counts, or None.
+def packed(card):
+    """A deck card for the results file: [name, count] for a card of the dataset,
+    and the card itself for one the deck builder made up (a basic land)."""
+    if "deck_colors" in card:
+        return [card["name"], card.get("count", 1)]
+    return card
 
-    The parts are deck_scorer.deck_features, which the rating sums with their
-    weights. The counts (colors, removal, creatures, cheap plays, mean mana
-    value) are not in the rating; they describe the deck."""
-    if not deck:
-        return None
-    cards, colors = deck["deck_cards"], deck["colors"]
-    features = app.scorer.deck_features(cards, colors, pool_size, app.metrics) or {}
-    spells = [c for c in cards if "Land" not in c.get("types", [])]
-    copies = lambda keep: sum(c.get("count", 1) for c in spells if keep(c))
-    n = copies(lambda c: True)
-    removal = lambda c: "removal" in c.get("tags", [])
-    creature = lambda c: "Creature" in c.get("types", [])
-    mana = sum(float(c.get("cmc", 0) or 0) * c.get("count", 1) for c in spells)
-    return {
-        "rating": round(deck["rating"], 4),
-        **{k: round(float(v), 4) for k, v in features.items()},
-        "colors": len(colors),
-        "spells": n,
-        "removal": copies(removal),
-        "creatures": copies(creature),
-        "cheap": copies(lambda c: (creature(c) or removal(c)) and float(c.get("cmc", 0) or 0) <= 2),
-        "mana_value": round(mana / n, 4) if n else None,
-    }
+
+def grade(app, sim):
+    """The win rate app's deck score gives another copy's simulated deck."""
+    deck = []
+    for entry in sim["cards"]:
+        if isinstance(entry, dict):
+            deck.append(entry)
+            continue
+        name, count = entry
+        found = app.dataset.get_data_by_name([name])
+        if not found:
+            raise SystemExit(f"--judge: {name} is not in this dataset; was the deck drafted on another?")
+        deck.append(dict(found[0], count=count))
+    return deck_win(app, deck, sim["pool_size"])

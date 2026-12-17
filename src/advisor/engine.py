@@ -6,9 +6,11 @@ The "Compositional Brain" (v5.5 Pro-Tour Architecture)
 import statistics
 import logging
 import math
+from copy import deepcopy
 import numpy as np
 from typing import List, Dict, Any, Tuple
 from src.advisor.schema import Recommendation
+from src.advisor.deck_value import marginal_values
 from src import constants
 from src.card_utils import get_functional_cmc
 from src.advisor.mana_base import count_fixing, is_castable
@@ -41,6 +43,16 @@ class DraftAdvisor:
     # Name the archetype in a card's reasons once it moves the card's score by
     # this many points (15 points is one standard deviation of win rate).
     ARCH_REASON_POINTS = 5.0
+    # Add each card's value to the deck: how much it raises the deck score of
+    # the pool's best quick build (src/advisor/deck_value.py). Its z over the
+    # pack's distinct cards moves the card by this many SDs of the pack's
+    # scores. Replaying 19 sets with ratings held out from the judge, weight 1
+    # raised the simulated decks' win rate by 0.8 points (45 SEs) and left how
+    # well picks match drafters' unchanged.
+    DECK_VALUE_WEIGHT = 1.0
+    DOUBLE_PIP_REASON = "Uncastable (Double Pip)"
+    # The last pick's values: the app refreshes advice more than once a pick.
+    _deck_value_memo = (None, None, None)
 
     def __init__(self, set_metrics, taken_cards: List[Dict]):
         self.metrics = set_metrics
@@ -113,6 +125,7 @@ class DraftAdvisor:
         }
 
         recommendations = []
+        deck_candidates = []
         for card in pack_cards:
             try:
                 name = str(card.get("name", "Unknown")).strip()
@@ -206,11 +219,67 @@ class DraftAdvisor:
                         tags=card.get("tags", []),
                     )
                 )
+                # Quick builds can change colors. They must not promote a
+                # basic land or undo the double-pip castability rule.
+                if not is_basic_land and cast_reason != self.DOUBLE_PIP_REASON:
+                    deck_candidates.append(recommendations[-1])
             except Exception as e:
                 logger.warning(f"Advisor error: {e}")
                 continue
 
+        self._add_deck_value(deck_candidates, pack_cards)
         return sorted(recommendations, key=lambda x: x.contextual_score, reverse=True)
+
+    def _add_deck_value(self, recommendations, pack_cards):
+        """Move each recommendation by its card's value to the deck (in place).
+
+        score + DECK_VALUE_WEIGHT × SD(scores) × z(value), with the SD and the
+        z taken over the pack's distinct cards. A pack whose cards all add the
+        same keeps its scores."""
+        scores = {}
+        for rec in recommendations:
+            scores.setdefault(rec.card_name, rec.contextual_score)
+        if len(scores) < 2 or not self.DECK_VALUE_WEIGHT:
+            return
+        try:
+            values = self._deck_values(pack_cards)
+        except Exception as e:
+            logger.warning(f"Deck value error: {e}")
+            return
+        values = {
+            name: value for name, value in values.items()
+            if name in scores and isinstance(value, (int, float)) and math.isfinite(value)
+        }
+        if len(values) < 2:
+            return
+        spread = statistics.pstdev(values.values())
+        if spread <= 0:
+            return
+        mean = statistics.fmean(values.values())
+        step = self.DECK_VALUE_WEIGHT * (statistics.pstdev(scores.values()) or 1.0)
+        for rec in recommendations:
+            shift = step * (values.get(rec.card_name, mean) - mean) / spread
+            rec.contextual_score = round(rec.contextual_score + shift, 1)
+            if abs(shift) >= self.ARCH_REASON_POINTS:
+                word = "Better" if shift > 0 else "Worse"
+                rec.reasoning.append(f"{word} for the deck ({shift:+.1f})")
+
+    def _deck_values(self, pack_cards):
+        """{card name: value to the deck} for the pack, from the memo if the
+        pick is the last one asked about."""
+        # Stacked copies and ratings can change in place between refreshes.
+        # Keep one snapshot, taken only when the pick changes.
+        key = (self.pool, pack_cards)
+        metrics, memo_key, values = DraftAdvisor._deck_value_memo
+        if metrics is not self.metrics or memo_key != key:
+            values = {
+                str(name).strip(): value
+                for name, value in marginal_values(
+                    pack_cards, self.pool, self.metrics
+                ).items()
+            }
+            DraftAdvisor._deck_value_memo = (self.metrics, deepcopy(key), values)
+        return values
 
     def _identify_main_colors(self) -> Tuple[List[str], Dict[str, float]]:
         color_weights, color_counts = (
@@ -374,7 +443,7 @@ class DraftAdvisor:
                 and off_color_pips >= 2
                 and self.pool_metrics["fixing_count"] < 2
             ):
-                return 0.01, "Uncastable (Double Pip)"
+                return 0.01, self.DOUBLE_PIP_REASON
 
             # AND across symbols, OR within each hybrid symbol. A payable
             # hybrid elsewhere cannot excuse an unrelated solid off-color pip.

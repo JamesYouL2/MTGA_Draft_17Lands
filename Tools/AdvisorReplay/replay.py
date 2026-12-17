@@ -8,6 +8,8 @@ At every pick, the advisor sees the pack and the cards taken so far, as it
 would in the app, and the harness records where it ranked the card the drafter
 took. Each final pool also gets the app's deck score. --src picks which copy of
 the app to import, so a pull request and its base can replay the same drafts.
+With --simulate, replay the head first and give the base --judge with the head's
+results, so one deck score grades both copies' simulated decks.
 """
 
 import argparse
@@ -89,46 +91,20 @@ class App:
 
     def advise(self, pack, pool, pack_no, pick_no):
         """{card name: advisor score}, best first."""
-        advisor = self.DraftAdvisor(self.metrics, pool)
-        self.lane = set(advisor.main_colors)
-        counts = getattr(advisor, "color_counts", {}) or {}
-        # Non-land cards of the lane's thinnest color, and of all colors.
-        self.lane_min = min((counts.get(c, 0) for c in self.lane), default=0)
-        self.counted = sum(counts.values())
-        recs =advisor.evaluate_pack(pack, pick_no, current_pack=pack_no)
+        recs = self.DraftAdvisor(self.metrics, pool).evaluate_pack(
+            pack, pick_no, current_pack=pack_no
+        )
         scores = {}
         for r in recs:
             scores.setdefault(r.card_name, r.contextual_score)
         return scores
 
-    def pool_facts(self, pool):
-        """Two facts about a pool on the lane the advisor finds for it (its main
-        colors): the share of its colored non-land cards whose colors all lie in
-        the lane, and its on-lane playables, non-land cards whose colors all lie
-        in the lane (colorless too) with GIH WR at least the set's mean less one
-        SD (experiments/2026-11-21-learned-pick/DIAGNOSE.md, check 7)."""
-        c = self.constants
-        advisor = self.DraftAdvisor(self.metrics, pool)
-        lane = set(advisor.main_colors)
-        line = advisor.global_mean - advisor.global_std
-        colored = in_lane = playables = 0
-        for card in pool:
-            if "Land" in (card.get(c.DATA_FIELD_TYPES) or []):
-                continue
-            colors = set(card.get(c.DATA_FIELD_COLORS) or [])
-            fits = colors <= lane
-            if colors:
-                colored += 1
-                in_lane += fits
-            playables += fits and self.gihwr(card) >= line
-        return {
-            "lane": len(lane),
-            "two_color_share": round(in_lane / colored, 4) if colored else None,
-            "on_lane_playables": playables,
-        }
-
     def deck_score(self, pool):
         """The best score among the app's quick deck builds for this pool."""
+        return self.quick_build(pool)[0]
+
+    def quick_build(self, pool):
+        """(score, deck, colors) of the best of the app's quick deck builds."""
         cl = self.card_logic
         builds = []
         for pair in cl.identify_top_pairs(pool, self.metrics):
@@ -142,12 +118,37 @@ class App:
         builds.append((deck, colors[:3] if colors else ["All Decks"]))
         return max(
             (
-                cl.calculate_holistic_score(deck, colors, len(pool), self.metrics)[0]
+                (
+                    cl.calculate_holistic_score(deck, colors, len(pool), self.metrics)[0],
+                    deck,
+                    colors,
+                )
                 for deck, colors in builds
                 if deck
             ),
-            default=0.0,
+            key=lambda build: build[0],
+            default=(0.0, [], []),
         )
+
+    def score_deck(self, deck, pool_size):
+        """The deck score of a finished deck, with its colors read from its cards.
+
+        The colors are those the spells' costs ask for, most pips first, as
+        Suggest Deck reads them. A builder's own account of its colors isn't
+        used, so the same cards always get the same score, whichever copy of
+        the app built the deck (simulate.grade)."""
+        # Imported here: copies of the app from before November 2026 have no
+        # src.mana_cost, and can still be replayed without --simulate.
+        from src.mana_cost import mana_color_demand
+
+        spells = [
+            c for c in deck if self.constants.CARD_TYPE_LAND not in c.get("types", [])
+        ]
+        pips = mana_color_demand(spells)
+        colors = sorted((c for c in pips if pips[c] > 0), key=lambda c: -pips[c])
+        return self.scorer.calculate_holistic_score(
+            deck, colors, pool_size, self.metrics
+        )[0]
 
     def suggest(self, pool):
         """Suggest Deck's decks for the pool, best first, as the app shows them."""
@@ -198,15 +199,12 @@ def in_pick_order(earlier, pool_names):
     return kept + list(left.elements())
 
 
-def replay_draft(app, draft, skipped, sim=None, drafter_deck=False, detail=False):
+def replay_draft(app, draft, skipped, sim=None, drafter_deck=False):
     """The draft's scored picks and final pool scores.
 
     sim, a Counter, also has the advisor draft the packs itself (simulate.py);
-    drafter_deck also scores the drafter's own pool the same way. detail also
-    keeps, for each pick, every card's score ("detail": [scores of the pack's
-    cards in name order, index of the card taken]), and the parts of each deck's
-    score (simulate.deck_parts)."""
-    picks, pool_names, details = [], [], []
+    drafter_deck also scores the drafter's own pool the same way."""
+    picks, pool_names = [], []
     for pack_no, pick_no, taken, pack_names, by_card in draft["picks"]:
         pool_names = in_pick_order(pool_names, by_card)
         pack, pool = app.cards(pack_names), app.cards(pool_names)
@@ -223,10 +221,6 @@ def replay_draft(app, draft, skipped, sim=None, drafter_deck=False, detail=False
             skipped["taken card missing from advice"] += 1
             continue
         by_gihwr = {c[app.constants.DATA_FIELD_NAME]: app.gihwr(c) for c in pack}
-        order = sorted(scores, key=lambda n: -scores[n])
-        top = order[0]
-        top_card = next(c for c in pack if c[app.constants.DATA_FIELD_NAME] == top)
-        on_lane = set(top_card.get(app.constants.DATA_FIELD_COLORS, [])) <= app.lane
         picks.append(
             [
                 pack_no,
@@ -234,46 +228,29 @@ def replay_draft(app, draft, skipped, sim=None, drafter_deck=False, detail=False
                 rank_of(scores, taken),
                 round(regret(scores, taken), 4),
                 rank_of(by_gihwr, taken),
-                top,
-                int(on_lane),
-                len(app.lane),  # how many main colors the advisor saw
-                len(pool),  # cards in the pool before this pick
-                app.lane_min,  # non-land cards of the lane's thinnest color
-                app.counted,  # non-land cards counted over all colors
-                order[:3],  # the advisor's top three, best first
             ]
         )
-        if detail:
-            names = sorted(scores)
-            details.append([[round(scores[n], 4) for n in names], names.index(taken)])
 
-    deck_score = pool_gihwr = facts = None
+    deck_score = pool_gihwr = None
     if draft["picks"]:
         taken = draft["picks"][-1][2]
         final_pool = app.cards(pool_names + [taken])
         if len(final_pool) >= DECK_SIZE:
             deck_score = round(app.deck_score(final_pool), 4)
             pool_gihwr = round(app.pool_gihwr(final_pool), 4)
-            if detail:
-                facts = app.pool_facts(final_pool)
 
     out = {k: draft[k] for k in ("id", "skill", "games", "wins", "losses")} | {
         "picks": picks,
         "deck_score": deck_score,
         "pool_gihwr": pool_gihwr,
     }
-    if detail:
-        out["detail"] = details
-        out["pool"] = facts
     if sim is not None:
-        out["sim"] = simulate.simulate_draft(app, draft, sim, detail)
+        out["sim"] = simulate.simulate_draft(app, draft, sim)
         if out["sim"] and drafter_deck:
             # The drafter's own pool through the same Suggest Deck, for comparison.
             final_pool = app.cards(pool_names + [draft["picks"][-1][2]])
-            score, _, deck = simulate.deck_choice(app, final_pool)
-            out["sim"]["drafter_win"] = round(simulate.win_rate(score, app.scorer), 4)
-            if detail:
-                out["sim"]["drafter_parts"] = simulate.deck_parts(app, deck, len(final_pool))
+            deck = simulate.first_deck(app, final_pool)[1]
+            out["sim"]["drafter_win"] = simulate.deck_win(app, deck, len(final_pool))
     return out
 
 
@@ -299,27 +276,31 @@ def main(argv=None):
         help="Also let the advisor draft each draft's packs itself (simulate.py)",
     )
     parser.add_argument(
-        "--detail",
-        action="store_true",
-        help="Also keep every card's score at each pick and the parts of each deck's score",
-    )
-    parser.add_argument(
-        "--limit", type=int, default=0, help="Replay only the first N drafts (0: all)"
+        "--judge",
+        help="Another copy's --simulate results: also grade its decks with this "
+        "copy's deck score (the base judges the head)",
     )
     args = parser.parse_args(argv)
+    if args.judge and not args.simulate:
+        parser.error("--judge needs --simulate")
 
     sys.path.insert(0, os.path.abspath(args.src))
     app = App(args.dataset)
     with gzip.open(args.drafts, "rt", encoding="utf-8") as f:
         drafts = json.load(f)
-    if args.limit:
-        drafts = drafts[: args.limit]
 
     start, skipped = time.time(), Counter()
     sim = Counter() if args.simulate else None
     # Every copy replays the same drafters' pools; the base alone scores them.
     drafter_deck = args.simulate and args.label == "base"
-    results = [replay_draft(app, d, skipped, sim, drafter_deck, args.detail) for d in drafts]
+    results = [replay_draft(app, d, skipped, sim, drafter_deck) for d in drafts]
+    if args.judge:
+        with open(args.judge, encoding="utf-8") as f:
+            theirs = {d["id"]: d.get("sim") for d in json.load(f)["drafts"]}
+        for result in results:
+            if result["sim"] and theirs.get(result["id"]):
+                result["sim"]["head_win"] = simulate.grade(app, theirs[result["id"]])
+                sim["decks graded for the other copy"] += 1
     seconds = time.time() - start
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
