@@ -1,0 +1,202 @@
+# experiments/2026-12-17-measurement/FROZEN.md: freeze the judges C, C+ and D
+# on the Phase 1 decks (run 50149580802), check that they reproduce the Phase 1
+# readings, and run a development-scale 4.36 simulation that saves whole decks
+# for C+ to grade.
+# Runs on a push that changes this file on exp/independent-deck-evaluator.
+name: Measurement freeze (step 1)
+
+on:
+  push:
+    branches: [exp/independent-deck-evaluator]
+    paths: [.github/workflows/measurement-freeze.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  APP_SHA: bb9b8bf82cdff58ec449825e0feec1068041958b
+  FEATURES_RUN: "50149580802"
+  PREP_RUN: "47858854299"
+  REPRO_RUN: "47402320882"
+  ABLATE_RUN: "47440808268"
+  LANDTERM_RUN: "47858854299"
+  OFFCOLOR_RUN: "47903990839"
+  PIP: numpy==2.5.4 scipy==1.18.1 lightgbm==4.6.0 pydantic==2.14.1 requests==2.34.2
+  E: experiments/2026-12-17-measurement
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install $PIP
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feat-*
+          path: feat
+          run-id: ${{ env.FEATURES_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prep-*
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - name: Fit and save C, C+ and D
+        run: |
+          R=$GITHUB_WORKSPACE
+          cd $E && python freeze.py $R/feat --drafts $R/prep --report reports/report.json --out $R/frozen \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frozen
+          path: frozen/
+
+  check:
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install $PIP
+      - uses: actions/download-artifact@v4
+        with:
+          name: frozen
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: feat-*
+          path: feat
+          run-id: ${{ env.FEATURES_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fold-*
+          path: folds
+          run-id: ${{ env.FEATURES_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prep-*
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: repro-*
+          path: repro
+          run-id: ${{ env.REPRO_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: abl-*
+          path: ablate
+          run-id: ${{ env.ABLATE_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lt-*
+          path: landterm
+          run-id: ${{ env.LANDTERM_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: off-*
+          path: offcolor
+          run-id: ${{ env.OFFCOLOR_RUN }}
+          github-token: ${{ github.token }}
+      - name: Refit (regrade.py) and grade with the frozen judges
+        run: |
+          R=$GITHUB_WORKSPACE
+          mkdir -p out
+          CMP=(--compare "wiring - main" $R/repro wiring main
+               --compare "gihwr-only - wiring" $R/repro gihwr-only wiring
+               --compare "no-offcolor - wiring" $R/ablate,$R/repro no-offcolor wiring
+               --compare "no-offcolor-w2 - wiring" $R/ablate,$R/repro no-offcolor-w2 wiring
+               --compare "no-onlane - wiring" $R/ablate,$R/repro no-onlane wiring
+               --compare "no-offcolor-onlane - wiring" $R/ablate,$R/repro no-offcolor-onlane wiring
+               --compare "no-power - wiring" $R/ablate,$R/repro no-power wiring
+               --compare "land head - wiring" $R/landterm,$R/repro landterm wiring
+               --compare "flat-0.02 - wiring" $R/offcolor,$R/repro flat-0.02 wiring
+               --compare "flat-0.10 - wiring" $R/offcolor,$R/repro flat-0.10 wiring
+               --compare "flat-0.30 - wiring" $R/offcolor,$R/repro flat-0.30 wiring
+               --compare "pips - wiring" $R/offcolor,$R/repro pips wiring)
+          cd $E
+          python regrade.py $R/feat --drafts $R/prep --folds $R/folds --src $R/app-copy "${CMP[@]}" \
+            --json $R/out/refit.json > $R/out/refit.md
+          J="$R/frozen/C.json $R/frozen/C+.json $R/frozen/D.json"
+          echo "## Frozen judges against a fresh refit (exact)" >> "$GITHUB_STEP_SUMMARY"
+          python grade.py --judges $J --prep $R/prep --src $R/app-copy "${CMP[@]}" \
+            --expect $R/out/refit.json --tolerance 1e-6 --tolerance-for D=0.005 --json $R/out/frozen-vs-refit.json \
+            | tee $R/out/frozen-vs-refit.md >> "$GITHUB_STEP_SUMMARY"
+          echo "## Frozen judges against Phase 1's committed readings" >> "$GITHUB_STEP_SUMMARY"
+          python grade.py --judges $J --prep $R/prep --src $R/app-copy "${CMP[@]}" \
+            --expect reports/readings.json --tolerance 0.01 --json $R/out/frozen-vs-phase1.json \
+            | tee $R/out/frozen-vs-phase1.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: freeze-check
+          path: out/
+
+  fullsim:
+    name: Whole decks ${{ matrix.set }}
+    needs: freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["DSK", "FDN", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: frozen
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - name: 25 drafts with 4.36, whole decks saved, graded by every frozen judge
+        run: |
+          R=$GITHUB_WORKSPACE
+          cd $E
+          poetry run python sim_full.py --src $R/app-copy --drafts $R/prep/$SET/drafts.json.gz \
+            --dataset $R/prep/$SET/ratings_a.json.gz --set $SET --label main --limit 25 \
+            --out $R/full/$SET/part0 | tee -a "$GITHUB_STEP_SUMMARY"
+          poetry run python grade.py --judges $R/frozen/C.json $R/frozen/C+.json $R/frozen/D.json \
+            --prep $R/prep --src $R/app-copy --compare "main - main" $R/full main main \
+            --json $R/full/graded-$SET.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-${{ matrix.set }}
+          path: full/

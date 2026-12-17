@@ -37,7 +37,9 @@ def top_two(app, spells):
     for c in spells:
         for col in {next(iter(s)) for s in symbols(app, c) if len(s) == 1}:
             need[col] += c["count"]
-    return [col for col, _ in need.most_common()]
+    # Ties go in WUBRG order. (Before 2026-12-18 they went in set order, which
+    # changes with Python's hash seed: Phase 1's facts carry that tie-break.)
+    return sorted(need, key=lambda col: (-need[col], COLORS.index(col)))
 
 
 def spell_facts(app, spells):

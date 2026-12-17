@@ -38,6 +38,12 @@ def half(key):
     return 1 + deck_hash(key.rsplit(":", 1)[0], FOLD_SALT) % 2
 
 
+def halves(key):
+    """(own, clean) rating halves of a deck: its draft's half, and the other one."""
+    h = half(key)
+    return h, 3 - h
+
+
 POOL_SIZE = 45  # features.POOL_SIZE: a full pool, so a finished deck is never short
 
 
@@ -99,8 +105,8 @@ def main(argv=None):
                             "score", "score_own", "comp", "spell", "land", "seq")}
     skipped = Counter()
     for d in decks:
-        h = half(d["id"])
-        own, clean = apps[h], apps[3 - h]
+        h, other = halves(d["id"])
+        own, clean = apps[h], apps[other]
         deck_c, deck_o = clean.deck(d["cards"]), own.deck(d["cards"])
         if deck_c is None or deck_o is None:
             skipped["card not in dataset"] += 1
