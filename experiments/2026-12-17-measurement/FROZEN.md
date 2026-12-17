@@ -60,3 +60,21 @@ first.
 - The old deck-value harness (`simulate.deck_choice`, `deck_parts`) is gone from
   this branch since the 4.36 merge; its scripts stay runnable on
   `exp/deck-value-wiring`.
+
+## Result (run 50169506255, 2026-12-17)
+
+All three checks pass; the frozen files are committed in `frozen/`.
+
+1. **Frozen = refit:** all twelve comparisons, every judge, reproduce to 1e-6
+   points (D to 1e-17) ([reports/freeze/frozen-vs-refit.md](reports/freeze/frozen-vs-refit.md)).
+2. **Frozen ≈ Phase 1:** largest difference 0.0053 points (C, gihwr-only -
+   wiring, a reading of -1.62 at 58 SEs); the rest under 0.002
+   ([reports/freeze/frozen-vs-phase1.md](reports/freeze/frozen-vs-phase1.md)).
+   No reading moves by a tenth of its SE, so RESULTS.md stands as written.
+3. **Whole decks:** 74 of 75 drafts simulated (one DSK draft has a pack missing
+   from the dump), all 40-card decks, all four judges read them. 4.36 took
+   10.7 s a draft in DSK, 11.0 in FDN, 17.5 in TMT on CI.
+
+Seen in passing: Suggest Deck's first deck was a Safe Core build in all 74
+pools (one splash, in TMT). The same-pool experiment should size what that
+promotion costs.

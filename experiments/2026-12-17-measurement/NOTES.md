@@ -78,7 +78,8 @@ run yet; each step needs its own registered protocol before it runs.
 
 Ordered by value for the effort.
 
-1. **Make C a reusable judge.** Save the final C fit (coefficients,
+1. **Done 2026-12-17 ([FROZEN.md](FROZEN.md)): frozen C, C+ and D, whole-deck
+   simulation and grading, checked on run 50169506255.** Was: **Make C a reusable judge.** Save the final C fit (coefficients,
    standardization, fit decks, ratings halves) as a file, plus a grading script
    like `judge2_apply.py`. Future registrations then name two primaries: the
    deck score judge and C, where losing by 2 SEs on either is a fail. Small, no
