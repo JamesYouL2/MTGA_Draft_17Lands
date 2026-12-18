@@ -28,6 +28,7 @@ for p in (MEAS, os.path.join(HERE, "..", "2026-11-22-deck-value", "judge2"),
     sys.path.insert(0, p)
 
 BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}
+V_BASE, V_POINT = 75.0, 0.05048  # deck_scorer.BASE_SCORE, WIN_LOG_ODDS_PER_POINT (4.36)
 DECK_SIZE = 40
 MIN_SPELLS = 15  # Suggest Deck's minimum
 POWER_UP = "Optimized: Power Up"
@@ -86,13 +87,25 @@ class Builder:
 
         self.db, self.demand, self.norm = deck_builder, mana_color_demand, normalize_color_string
         self.built = {}
+        self.scorer = None  # a candidate deck score (2B): (Judge, part_mean), or None
+        self.half = self.grader = None
         original = deck_builder.score_build
 
         def recording(deck, colors, pool_size, metrics, splash=(), tier_data=None):
             self.built[sig(deck)] = (list(colors), list(splash))
-            return original(deck, colors, pool_size, metrics, splash=splash, tier_data=tier_data)
+            score, breakdown = original(deck, colors, pool_size, metrics, splash=splash, tier_data=tier_data)
+            if self.scorer is not None:
+                score = self.rating(self.scorer, deck, colors, splash)
+            return score, breakdown
 
         deck_builder.score_build = recording
+
+    def rating(self, scorer, deck, colors, splash):
+        """A candidate score V on the deck score's points, from the deck's facts on
+        the builder's half and the colors it was built in."""
+        judge, part_mean = scorer
+        f = self.grader.facts(named(deck), *built_colors(self, deck, colors, splash))
+        return V_BASE + (float(judge.part([f])[0]) - part_mean) / V_POINT
 
     def suggest(self, half, pool_cards):
         """(shown entries [(label, data)], every variant built [data])."""
@@ -104,6 +117,7 @@ class Builder:
 
         self.db.clear_deck_cache()
         self.built.clear()
+        self.half, self.grader = half, Grader(half)
         decks = self.db.suggest_deck(pool_cards, half.b.metrics, None, "PremierDraft",
                                      progress_callback=callback)
         return list(decks.items()), variants
@@ -191,7 +205,30 @@ def registered_colors(p):
     return main + splash, splash
 
 
-def build_pool(p, own, builder, judges_sel):
+def guard_decks(rec, own, builder, names, add, guard_scorer):
+    """E3 (2026-12-17-deck-score-v2/guard.py): the first deck changed four bad
+    ways; V's rating of each change less the first deck's, on the builder's half."""
+    sys.path.insert(0, os.path.join(HERE, "..", "2026-12-17-deck-score-v2"))
+    import guard
+
+    first = rec_deck = rec["decks"][rec["roles"]["first"]]
+    deck = rec_deck["card_dicts"]
+    colors = builder.colors(deck)
+    built = first.get("built") or (colors[:2], colors[2:])
+    basic = lambda col: dict(own.f.create_basic_lands(col, 1)[0], count=1)
+    castable = lambda c, cols: own.f.is_castable(c, cols, strict=True)
+    made = guard.changes(deck, sideboard(own, names, deck), colors, own.b.gihwr,
+                         own.f.get_functional_cmc, castable, basic)
+    builder.grader = Grader(own)
+    base = builder.rating(guard_scorer, deck, *built)
+    out, v = {}, {}
+    for change, cards in made.items():
+        out[change] = add(cards, card_dicts=cards, guard=change, built=list(built))
+        v[change] = round(builder.rating(guard_scorer, cards, *built) - base, 5)
+    return out, v
+
+
+def build_pool(p, own, builder, judges_sel, guard_scorer=None):
     """Every deck of one pool, built on the own half: (record, problem or None)."""
     names = {}
     for n, k in p["pool"].items():
@@ -273,12 +310,15 @@ def build_pool(p, own, builder, judges_sel):
             parts = j.part([f for _, f in ok])
             roles[f"best{j.name}{name}"] = ok[int(parts.argmax())][0]
 
+    guard, guard_v = ({}, {}) if guard_scorer is None else guard_decks(
+        {"decks": decks, "roles": roles}, own, builder, names, add, guard_scorer)
     for role, i in roles.items():
         decks[i]["roles"].append(role)
     rec = {k: p[k] for k in ("id", "kind", "in_training", "half", "main_colors", "splash_colors",
                              "skill", "experience", "rank")}
     rec.update({"pool": names, "decks": decks, "roles": roles, "generated": gen, "shown": shown_idx,
                 "swapped": {"first+P": swapped_f, "human+P": swapped_h},
+                "guard": guard, "guard_v": guard_v,
                 "fires": roles["first"] != roles["top"],
                 "gap": round(decks[roles["top"]]["rating"] - first["rating"], 4)})
     return rec, None
@@ -348,6 +388,9 @@ def main(argv=None):
     ap.add_argument("--promote-gap", type=float, default=None,
                     help="Set deck_builder.SAFE_DECK_PROMOTE_TO_TOP_GAP (a descriptive head)")
     ap.add_argument("--label", default="", help="The head's name, saved in the output")
+    ap.add_argument("--scorer", help="A candidate deck score (2B) that Suggest Deck ranks its builds by")
+    ap.add_argument("--guard", type=int, default=0, help="E3 on the first N main pools")
+    ap.add_argument("--guard-spec", help="The score E3 rates changes by (default: --scorer)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
@@ -365,6 +408,17 @@ def main(argv=None):
         if not hasattr(builder.db, "SAFE_DECK_PROMOTE_TO_TOP_GAP"):
             raise SystemExit("--promote-gap: this app copy has no Safe Core promotion")
         builder.db.SAFE_DECK_PROMOTE_TO_TOP_GAP = args.promote_gap
+    if args.scorer:
+        spec = json.load(open(args.scorer, encoding="utf-8"))
+        builder.scorer = (Judge(spec), spec["part_mean"])
+    guard_spec = args.guard_spec or args.scorer
+    guard_scorer = None
+    if args.guard:
+        if not guard_spec:
+            raise SystemExit("--guard needs --scorer or --guard-spec")
+        spec = json.load(open(guard_spec, encoding="utf-8"))
+        guard_scorer = (Judge(spec), spec["part_mean"])
+    guarded = 0
     plist = pools["pools"]
     if args.limit:
         seen = Counter()
@@ -374,7 +428,9 @@ def main(argv=None):
     records, left_out = [], Counter()
     for p in plist:
         own, other = halves[p["half"]], halves[3 - p["half"]]
-        rec, problem = build_pool(p, own, builder, judges[:2])
+        use_guard = guard_scorer if (p["kind"] == "main" and guarded < args.guard) else None
+        rec, problem = build_pool(p, own, builder, judges[:2], use_guard)
+        guarded += use_guard is not None and rec is not None
         if rec is None:
             left_out[(p["kind"], problem)] += 1
             continue
@@ -387,7 +443,8 @@ def main(argv=None):
         judge_all(records, judges, halves[1].f.scorer)
     seconds = time.time() - start
 
-    out = {"set": args.set, "label": args.label, "promote_gap": args.promote_gap, "seconds": round(seconds, 1), "decks_only": args.decks_only,
+    out = {"set": args.set, "label": args.label, "promote_gap": args.promote_gap, "scorer": args.scorer,
+           "guard_spec": guard_spec if args.guard else None, "seconds": round(seconds, 1), "decks_only": args.decks_only,
            "pythonhashseed": os.environ.get("PYTHONHASHSEED"), "pool_counts": pools["counts"],
            "sampled": dict(Counter(p["kind"] for p in plist)),
            "left_out": [[k, why, n] for (k, why), n in sorted(left_out.items())],

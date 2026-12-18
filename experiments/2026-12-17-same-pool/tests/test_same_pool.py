@@ -162,6 +162,68 @@ def test_first_top_and_shown_follow_suggest_deck(built):
     assert set(shown) <= set(rec["generated"])  # Suggest Deck shows some of the builds it made
 
 
+def score_spec(beta):
+    """A candidate score on the deck score alone: part = beta x (score - 75)."""
+    return {"format": 1, "name": "V", "kind": "linear", "columns": ["score"], "mu": [0.0], "sd": [1.0],
+            "beta": [beta], "c0": 0.0, "part_mean": 0.0}
+
+
+def rebuild(built, scorer=None, guard=None):
+    from frozen import Judge
+
+    rec, half, builder, judges, p = built
+    builder.scorer = None if scorer is None else (Judge(scorer), scorer["part_mean"])
+    try:
+        out, problem = same_pool.build_pool(p, half, builder, judges[:2],
+                                            None if guard is None else (Judge(guard), guard["part_mean"]))
+    finally:
+        builder.scorer = None
+    assert problem is None
+    return out
+
+
+def test_a_scorer_reranks_the_same_builds(built):
+    rec, half, builder = built[:3]
+    gen = lambda r: sorted(json.dumps(r["decks"][i]["cards"], sort_keys=True) for i in r["generated"])
+    g = same_pool.Grader(half)
+
+    def score(d):  # the deck score on the builder's half, a full pool, the builder's colors
+        cards = half.f.deck(d["cards"])
+        return g.facts(d["cards"], *same_pool.built_colors(builder, cards, *d["built"]))["score"]
+
+    for beta in (same_pool.V_POINT, -same_pool.V_POINT):
+        out = rebuild(built, score_spec(beta))
+        assert gen(out) == gen(rec)
+        for i in out["generated"]:
+            d = out["decks"][i]
+            want = 75 + (1 if beta > 0 else -1) * score(d)
+            assert math.isclose(d["rating"], want, abs_tol=1e-3)
+        # Where no spell is missing the deck score through the scorer is score_build's.
+        if beta > 0:
+            for i in out["generated"]:
+                d = out["decks"][i]
+                j = next(k for k in rec["generated"] if rec["decks"][k]["cards"] == d["cards"])
+                if sum(k for n, k in d["cards"].items() if n not in same_pool.BASICS) >= 22:
+                    assert math.isclose(d["rating"], rec["decks"][j]["rating"], abs_tol=1e-3)
+
+
+def test_guard_decks_are_40_cards_rated_and_graded(built):
+    rec, half, builder, judges, p = built
+    out = rebuild(built, guard=score_spec(same_pool.V_POINT))
+    assert out["guard"] and set(out["guard"]) == set(out["guard_v"])
+    for change, i in out["guard"].items():
+        d = out["decks"][i]
+        assert d["guard"] == change and sum(d["cards"].values()) == 40
+    n_lands = lambda d: sum(k for n, k in d["cards"].items() if n in same_pool.BASICS)
+    first = out["decks"][out["roles"]["first"]]
+    if "19 lands" in out["guard"]:
+        assert n_lands(out["decks"][out["guard"]["19 lands"]]) == n_lands(first) + 2
+        assert out["guard_v"]["19 lands"] < 0
+    same_pool.grade_pool(out, half, builder, p)
+    same_pool.judge_all([out], judges, half.f.scorer)
+    assert all(out["decks"][i]["judged"] for i in out["guard"].values())
+
+
 def test_best_by_c_is_the_argmax_on_the_builders_half(built):
     rec, half, builder, judges, _ = built
     g = same_pool.Grader(half)
