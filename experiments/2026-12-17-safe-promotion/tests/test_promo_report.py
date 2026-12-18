@@ -93,3 +93,15 @@ def test_a_label_collision_explains_a_first_deck_that_is_not_the_top():
     assert pr.p0(r, ["MKM"], collisions) == [] and collisions == {"MKM": 1}
     h["hidden"] = [("Splash U", 77.6)]  # another rounded power: no collision
     assert any("not base's top-rated deck" in f for f in pr.p0(r, ["MKM"]))
+
+
+def test_a_tie_for_the_top_rating_passes():
+    base = [record(0, SAFE, SAFE, SAFE, False, 50.0)]
+    head = [record(0, SOUP, SAFE, SAFE, False, 50.0)]
+    r = runs(base, head)
+    r["base"]["MKM"]["records"][0]["top_rating"] = 74.9529
+    r["head"]["MKM"]["records"][0]["decks"][0]["rating"] = 74.9529
+    ties = Counter()
+    assert pr.p0(r, ["MKM"], ties=ties) == [] and ties == {"MKM": 1}
+    r["head"]["MKM"]["records"][0]["decks"][0]["rating"] = 74.9
+    assert any("not base's top-rated deck" in f for f in pr.p0(r, ["MKM"]))
