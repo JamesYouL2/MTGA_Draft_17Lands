@@ -82,8 +82,23 @@ def test_main_pools_avoid_the_phase1_sample_and_fall_back_when_none_are_left(tmp
 
 
 def test_key_fields_reads_quoted_lines():
-    assert pools.key_fields('MKM,"Premier, Draft",d9,t,t,2,1') == ("d9", "2")
-    assert pools.key_fields("MKM,PremierDraft,d9,t,t,2,1,1") == ("d9", "2")
+    cols = pools.key_columns(HEADER.split(","))
+    assert cols == (2, 5)
+    assert pools.key_fields('MKM,"Premier, Draft",d9,t,t,2,1', cols) == ("d9", "2")
+    assert pools.key_fields("MKM,PremierDraft,d9,t,t,2,1,1", cols) == ("d9", "2")
+
+
+def test_older_dumps_without_game_time_are_read(tmp_path):
+    old = HEADER.replace("game_time,", "")
+    path = tmp_path / "old.csv.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as f:
+        f.write("\n".join([old] + [r.replace("2024-01-01,2024-01-01,", "2024-01-01,", 1)
+                                   for r in (row("d1", 1, deck_a="3"), row("d1", 0))]) + "\n")
+    kept, drafts = pools.sample(str(path), set(), 10, 10, "pool1")
+    assert kept["out"]["d1"]["build"] == 0 and kept["out"]["d1"]["pool"] == {"A": 1, "B": 2, "C": 1}
+    assert pools.phase1_drafts(str(path), 5, "meas1") == ({"d1"}, 2)
+    with pytest.raises(SystemExit):
+        pools.key_columns(["expansion", "draft_id"])
 
 
 # ---------------------------------------------------------------- same_pool.py

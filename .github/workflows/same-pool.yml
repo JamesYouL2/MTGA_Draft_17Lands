@@ -15,6 +15,11 @@ permissions:
   contents: read
   actions: read
 
+defaults:
+  run:
+    # pipefail: a script piped into tee must still fail the step.
+    shell: bash -eo pipefail {0}
+
 env:
   APP_SHA: bb9b8bf82cdff58ec449825e0feec1068041958b
   PREP_RUN: "47858854299"

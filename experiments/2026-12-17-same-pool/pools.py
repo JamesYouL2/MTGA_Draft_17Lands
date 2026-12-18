@@ -30,9 +30,9 @@ from decks import deck_hash  # noqa: E402
 
 BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}
 FOLD_SALT = "p3fold"  # the rating halves' draft split (meas_features.FOLD_SALT)
-# The dump's leading columns: expansion, event_type, draft_id, draft_time,
-# game_time, build_index, ... (checked against the header).
-DRAFT_COL, BUILD_COL = 2, 5
+# Where draft_id and build_index sit is read from each dump's header: newer
+# dumps have a game_time column before build_index, older ones (DMU, NEO, SNC)
+# don't.
 
 
 def half(draft_id):
@@ -44,23 +44,33 @@ def open_lines(path):
     return gzip.open(path, "rt", encoding="utf-8", newline="") if path.endswith(".gz") else open(path, encoding="utf-8", newline="")
 
 
-def key_fields(line):
+def key_columns(header):
+    """(draft_id, build_index) column positions; both must lead the dump."""
+    try:
+        cols = header.index("draft_id"), header.index("build_index")
+    except ValueError:
+        raise SystemExit(f"unexpected dump columns: {header[:8]}")
+    if max(cols) > 10:
+        raise SystemExit(f"unexpected dump columns: {header[:12]}")
+    return cols
+
+
+def key_fields(line, cols):
     """(draft_id, build_index) from a dump line, without parsing the rest."""
-    f = line.split(",", BUILD_COL + 1)
-    if any('"' in x for x in f[: BUILD_COL + 1]):
+    last = max(cols)
+    f = line.split(",", last + 1)
+    if any('"' in x for x in f[: last + 1]):
         f = next(csv.reader([line]))
-    return f[DRAFT_COL], f[BUILD_COL]
+    return f[cols[0]], f[cols[1]]
 
 
 def phase1_drafts(path, n, salt):
     """Drafts with a deck in Phase 1's sample: the n lowest deck hashes."""
     heap, seen = [], set()
     with open_lines(path) as lines:
-        header = next(csv.reader([next(lines)]))
-        if header[DRAFT_COL] != "draft_id" or header[BUILD_COL] != "build_index":
-            raise SystemExit(f"unexpected dump columns: {header[:8]}")
+        cols = key_columns(next(csv.reader([next(lines)])))
         for line in lines:
-            draft, build = key_fields(line)
+            draft, build = key_fields(line, cols)
             key = f"{draft}:{build}"
             if key in seen:
                 continue
@@ -103,10 +113,11 @@ def sample(path, sample1, n, n_in, salt):
     with open_lines(path) as lines:
         header = next(csv.reader([next(lines)]))
         col = {name: i for i, name in enumerate(header)}
+        cols = key_columns(header)
         deck_cols = [(i, c[len("deck_"):]) for i, c in enumerate(header) if c.startswith("deck_")]
         sb_cols = [(i, c[len("sideboard_"):]) for i, c in enumerate(header) if c.startswith("sideboard_")]
         for line in lines:
-            draft, build = key_fields(line)
+            draft, build = key_fields(line, cols)
             kind = "in" if draft in sample1 else "out"
             drafts[kind].add(draft)
             heap, k = heaps[kind], kept[kind]
