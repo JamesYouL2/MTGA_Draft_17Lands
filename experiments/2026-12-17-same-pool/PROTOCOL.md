@@ -1,0 +1,230 @@
+# How much better could the app build decks from the same pool? (registered 2026-12-17, before running)
+
+Phase 2A of the cycle: before changing the deck score or writing a new deck
+search, find out where the current deck builder loses value. For each pool, it
+compares the deck the drafter built with the decks the app's Suggest Deck
+builds, using the judges frozen in step 1. Nothing has been graded yet.
+
+Before this was written, 30 TMT pools were run through Suggest Deck to time it
+(0.03 s a pool), and TMT pools rebuilt from the game dump were checked against
+the draft dump (see Pools). No deck was graded.
+
+## Why
+
+The answer decides what gets built next:
+
+| finding | next step |
+|---|---|
+| better decks are among the builds the app already makes, but rank below the one it shows first | improve the deck score (2B) |
+| drafters build better decks than any the app makes | improve candidate generation |
+| the app's first deck is about as good as the best build and the drafter's deck | put the effort into drafting |
+
+## Pools
+
+- **Source.** 17Lands Premier Draft game dumps (data.17landscapes.com), the 19
+  Phase 1 sets. A pool is one draft. The pool is the `deck_` and `sideboard_`
+  cards of the draft's lowest `build_index` in the dump, basics left out. The
+  human deck is that build's `deck_` cards, basics included.
+  - In TMT this pool is complete except for drafted basics. Those never appear
+    in the `sideboard_` columns, and the builder adds its own basics.
+  - The draft dump (`drafts.json.gz`) starts at pick 2, so it doesn't give the
+    pool.
+  - Names with a lost letter ("Bespoke B?") are matched as in Phase 1
+    (`meas_features.wildcard_names`).
+- **Kept out of the judges' training.** Pools come only from drafts with no
+  deck in the Phase 1 sample (salt `meas1`, the 60,000 lowest-hash decks a set,
+  which the frozen judges were fit on).
+  - KTK (42.9k decks) and TMT (35.8k) were sampled whole in Phase 1, so they
+    have no such drafts. Their pools come from the Phase 1 sample instead and
+    are reported apart (check K4).
+- **Sample.** Up to 10,000 pools a set, the lowest draft hashes with salt
+  `pool1`. A pool with fewer than 15 spells gets no Suggest Deck and is counted
+  and left out.
+
+## Ratings
+
+Each pool's draft falls in rating half A or B (salt `p3fold`, prep run
+47858854299).
+
+- **The builder** (Suggest Deck, Power Up, and the selections by C and C+
+  below) uses the pool's own half.
+- **Every judge** grades on the other half, the same convention the judges
+  were fit with.
+
+So the grading ratings are independent of both the builder's ratings and the
+pool's own games:
+
+- A build that won by chasing noise in its own ratings gets no credit.
+- The pool's own games leak into the builder's ratings only, where a grader
+  that never saw them can't reward the leak.
+- The cost: the builder works from half the data, so it is a little weaker
+  than in production.
+
+## Decks compared
+
+All builds come from one `suggest_deck` call on the 4.36 app (bb9b8bf). A
+progress callback collects every variant the builder makes, so the builds
+include the ones Suggest Deck later filters out. The run sets PYTHONHASHSEED=0.
+
+| deck | what it is |
+|---|---|
+| human | the drafter's build |
+| first | Suggest Deck's first entry: what the app shows on top and what simulations play |
+| top | the highest-rated entry: the first entry without the Safe Core promotion |
+| safe | the Safe Core entry: the best deck of at most two identity colors, promoted to first if within 6 points of the top |
+| splash | the best-rated entry labeled "Splash …" (pools that have one) |
+| soup | the "Good Stuff (Soup)" entry (pools that have one) |
+| first+P | `optimize_deck` (Power Up) on the first deck, as Auto-Optimize calls it: the sideboard is the pool minus the deck, and colors are read from the spells |
+| human+P | Power Up on the human deck |
+| bestC, bestC+ | the build C (or C+) rates best among all the builder made, rated on the builder's half |
+| bestC/shown, bestC+/shown | the same, among the entries Suggest Deck shows |
+
+Promotion "fires" when `first` is not `top`. The Safe Core label also goes on
+the top deck when it already has two colors. So the label alone doesn't show
+whether the promotion changed anything; in 30 TMT pools every first deck
+carried it.
+
+## Grading
+
+- **Judges.** The deck score judge plus the frozen C, C+ and D
+  (`2026-12-17-measurement/frozen/`, commit 07f4fb1). Each gives a game win
+  rate in points for a deck played by an average player.
+- **One color rule for every deck, the drafter's included.** Main colors are
+  the top two of `active_deck_colors(mana_color_demand(spells))`, and the
+  others are splash colors.
+  - 17Lands' registered colors don't match the deck's cards in about 23% of
+    decks. A phantom registered splash would price the drafter's deck
+    differently from the builder's.
+- **Other inputs.** The pool size given to the deck score is 45, as in
+  Phase 1, so a deck short of 23 spells is charged the same whatever the pool's
+  size. Facts come from `judge3` and `judge2.terms`, as `grade.py` computes
+  them.
+- **Readings.** Head minus base, paired by pool, in win-rate points. Sets get
+  equal weight, with SE = sqrt(sum SE²) / sets.
+  - The headline uses the 17 sets with pools kept out of training.
+  - Tables by set show all 19.
+  - Expected precision is about 0.01 points overall and 0.03–0.04 a set, so
+    the practical size rules below matter more than the SEs.
+
+Readings, each on all four judges:
+
+1. **R1, first vs. human:** first − human, and the share of pools where the
+   human deck rates higher.
+2. **R2, the promotion:** first − top, on all pools and on the pools where it
+   fires, plus how often it fires.
+3. **R3, strategies:** safe − first, splash − first and soup − first, on the
+   pools that have each.
+4. **R4, Power Up:** first+P − first and human+P − human, plus how often it
+   swaps a card.
+5. **R5, ranking headroom:** bestC − first and bestC+ − first, over all builds
+   and over the shown entries.
+6. **R6, generation gap:** human − bestC+ and human − bestC, plus the share of
+   pools where the human deck rates above every build the app made.
+
+## Checks (before any reading is read)
+
+- **K1, pools.** The run reports drafts sampled, pools rebuilt, pools with
+  every card known to the ratings, pools left out (fewer than 15 spells), the
+  pool-size distribution, and human decks that aren't 40 cards (kept: the
+  judges were fit on them). Every builder deck must have 40 cards. If one
+  doesn't, the run stops and the cause is found.
+- **K2, determinism.** 200 pools a set are built under PYTHONHASHSEED 0 and 1.
+  Identical decks are expected. Any that differ are reported, and the run uses
+  seed 0.
+- **K3, colors.** The human deck's reading under the color rule and under its
+  registered colors, and how often the two color pairs agree.
+- **K4, pools in training.** In the 17 sets, 1,000 pools a set are also drawn
+  from inside the Phase 1 sample. If R1 there is within 2 SEs of R1 on the
+  kept-out pools, KTK and TMT enter the by-set tables unflagged. Otherwise
+  they are flagged. Either way they stay out of the headline.
+- **K5, typical decks.** C and C+ were fit on drafters' builds, so a builder
+  deck unlike any human deck is graded by extrapolation.
+  - **What counts as atypical.** Per set, each of C+'s facts (spell, land,
+    composition, score) gets the 1st-to-99th percentile range of the human
+    decks. A deck is "atypical" if it has more facts outside those ranges
+    than 90% of human decks do. So 10% of human decks are atypical by
+    construction.
+  - **What is reported.** For each deck in the table, the share that is
+    atypical and which facts put it there.
+  - **When a row's reading is not trusted.** The row is labeled extrapolated
+    if more than 25% of the deck's builds are atypical. Each reading is also
+    shown on pools where both decks are typical. If the sign differs between
+    the two, that row is inconclusive.
+
+## Rules (fixed now)
+
+A gap "counts" if it is at least **0.25 win-rate points** and 3 SEs on C and
+C+ alike, and at least 2 SEs in the same direction on D and the deck score
+judge. 0.25 is about a third of the deck-value wiring's reading on C (+0.77).
+
+- **Ranking (→ 2B).** R5 counts, over all builds, for bestC+ or bestC. The
+  selector rates the builds on the builder's half, and the gap is graded on
+  the other.
+  - What's left of the optimism is the selecting judge's own form.
+  - That is also why the rule asks for D and the deck score judge, which have
+    a different form.
+- **Generation (→ candidate generation).** R6 (human − bestC+) counts, and K5
+  doesn't label bestC+ extrapolated. Humans then build better decks than any
+  build the app makes, by the judges' account.
+- **Close (→ drafting).** Neither counts, and the 95% intervals of bestC+ −
+  first and human − first both stay below 0.25 on C and C+.
+- **Inconclusive.** Anything else, such as the judges disagreeing in sign or
+  K5 labels.
+
+Ranking and generation can both count, and then both are reported. Neither
+rule is applied at a lower size: the rules are what next cycle's work is
+chosen on, and 0.25 is the size worth an engineering cycle.
+
+**R2 and R4 only point to follow-ups.** A follow-up is a separate registered
+change, never decided from this run.
+- **The promotion.** If first − top on the pools where it fires is −0.25 or
+  worse on C and C+ (3 SEs), the promotion gap is a candidate change. If that
+  reading's 95% interval is inside ±0.05, the promotion is called free.
+- **Power Up** is read the same way.
+
+## Breakdowns (descriptive, no rule)
+
+For first vs. human, and for bestC+ vs. first:
+
+- **Color changes:**
+  - how often the main color pair differs;
+  - how often a splash is added or removed.
+- **Card changes:**
+  - spells changed (23 minus the shared spell copies);
+  - lands changed, basics and nonbasics;
+  - land count.
+- **Fact differences:**
+  - cheap plays (`cmc1`, `cmc2`), creatures, removal, `noncreature`;
+  - color demands (`pips_top2`, `off2_pips`, `n_colors`, `max_pips`);
+  - card quality (`q_mean`, `q_sd`, `q_bottom3`);
+  - the land facts.
+- **Readings by group:**
+  - by set;
+  - by the human deck's color pair (pairs with at least 500 pools);
+  - by experience (`user_n_games_bucket`) and skill
+    (`user_game_win_rate_bucket`);
+  - on pools where the judges disagree: C+ and the deck score judge give
+    human − first opposite signs (with the share of such pools).
+
+## Limits
+
+- **The judges are observational.** They were fit on drafters' decks, and
+  their weights describe those decks, so builds unlike them are read by
+  extrapolation (K5). C+'s land facts carry the 16-land selection: drafters
+  who play 16 lands have low curves.
+- **Drafters pick their deck with more information.** They know the set,
+  their own play style, and sometimes the format's speed. The judges grade
+  every deck as played by an average player.
+- **The builder works from half the data.** It also runs on the first build
+  only; later builds after games aren't used.
+- **Selection by C and C+ is not a deck builder.** It picks among builds the
+  app already makes, so it bounds only what re-ranking those builds could
+  gain.
+
+## Files
+
+`pools.py` (sample and rebuild pools), `same_pool.py` (build, select, grade,
+one set), `same_pool_report.py` (checks, readings, rules, breakdowns),
+`tests/`; workflow `.github/workflows/same-pool.yml`: one job a set, then the
+report. Every deck list is saved as an artifact, so other builders can be
+tried on the same pools later.
