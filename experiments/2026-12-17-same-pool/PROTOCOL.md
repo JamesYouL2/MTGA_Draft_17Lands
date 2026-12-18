@@ -9,6 +9,12 @@ Before this was written, 30 TMT pools were run through Suggest Deck to time it
 (0.03 s a pool), and TMT pools rebuilt from the game dump were checked against
 the draft dump (see Pools). No deck was graded.
 
+Amended the same day after a review, still before any code ran: hard
+validation failures (K0), the deck score judge rebuilt from the saved cards
+with the pinned 4.36 scorer, the builder's own colors as a second sensitivity
+(K3), staged runs, the mana split (R7), and outcome rows for the promotion and
+mana.
+
 ## Why
 
 The answer decides what gets built next:
@@ -17,7 +23,13 @@ The answer decides what gets built next:
 |---|---|
 | better decks are among the builds the app already makes, but rank below the one it shows first | improve the deck score (2B) |
 | drafters build better decks than any the app makes | improve candidate generation |
+| the Safe Core promotion often replaces a better deck | change the promotion rule |
+| most of a gap that counts is in the land facts | put the effort into mana |
 | the app's first deck is about as good as the best build and the drafter's deck | put the effort into drafting |
+
+On the deck score's own calibration, the promotion's 6-point allowance is
+7.1–7.6 points of game win rate (scores 70–85). That's large, but whether the
+judges read the promoted decks as that much worse is what R2 measures.
 
 ## Pools
 
@@ -89,6 +101,11 @@ carried it.
 - **Judges.** The deck score judge plus the frozen C, C+ and D
   (`2026-12-17-measurement/frozen/`, commit 07f4fb1). Each gives a game win
   rate in points for a deck played by an average player.
+- **The deck score judge is rebuilt from the saved cards.** It uses the 4.36
+  scorer from a pinned app copy (bb9b8bf), on the grading half. No builder's
+  own rating is reused, as `grade.py` does for simulated decks. So when a
+  later experiment changes the production score, the score being tested can't
+  grade itself; the 2B refit keeps this pin.
 - **One color rule for every deck, the drafter's included.** Main colors are
   the top two of `active_deck_colors(mana_color_demand(spells))`, and the
   others are splash colors.
@@ -120,9 +137,43 @@ Readings, each on all four judges:
    and over the shown entries.
 6. **R6, generation gap:** human − bestC+ and human − bestC, plus the share of
    pools where the human deck rates above every build the app made.
+7. **R7, mana split.** C+ is linear, so each of its readings splits exactly
+   into four blocks: the land facts, the score, composition, and the spell
+   facts. R7 gives that split for R1, R2 and R5. It shows whether a gap comes
+   from mana or from the spells. It also tests whether the promotion pays for
+   itself in mana consistency: if it does, R2's land block is positive while
+   the total isn't.
+
+For R2 the run also reports:
+- the score gap between top and first when the promotion fires;
+- how often top is a splash or soup deck then;
+- how often safe would have been first without the promotion.
+
+## Runs
+
+1. **Smoke:** 100 pools in each of DSK, FDN and TMT. Checks only.
+2. **Screen:** 1,000 pools in each of the 19 sets. Checks K0–K5 and timing.
+   Readings are computed but no rule is applied to them.
+3. **Full:** 10,000 pools a set. The rules apply to this run only.
+
+The screen's pools are the full run's lowest hashes, so they are part of it.
+The rules are fixed here first, so seeing the screen doesn't change them.
 
 ## Checks (before any reading is read)
 
+- **K0, hard failures.** The report job fails, and no reading is reported, if
+  any of these is true:
+  - a set is missing (the full run expects 19);
+  - a deck in the table is missing a pool that should have it;
+  - a builder deck doesn't have 40 cards;
+  - a judge fails to read a deck;
+  - more than 5% of a set's sampled drafts are left out for any reason;
+  - the decks compared on a pool weren't built from that pool. Every deck's
+    nonbasic cards must come from the pool, with copies, and every builder
+    call gets the same pool.
+
+  A deck that some pools lack by design (splash, soup) is checked against
+  the count of pools that have one.
 - **K1, pools.** The run reports drafts sampled, pools rebuilt, pools with
   every card known to the ratings, pools left out (fewer than 15 spells), the
   pool-size distribution, and human decks that aren't 40 cards (kept: the
@@ -131,8 +182,12 @@ Readings, each on all four judges:
 - **K2, determinism.** 200 pools a set are built under PYTHONHASHSEED 0 and 1.
   Identical decks are expected. Any that differ are reported, and the run uses
   seed 0.
-- **K3, colors.** The human deck's reading under the color rule and under its
-  registered colors, and how often the two color pairs agree.
+- **K3, colors.** Two sensitivity gradings beside the color rule:
+  - human decks under their registered colors (what the judges were fit with);
+  - builder decks under the builder's own colors and splash.
+
+  The run reports how often each agrees with the color rule. R1–R6 are shown
+  under all three. A row whose sign differs between them is inconclusive.
 - **K4, pools in training.** In the 17 sets, 1,000 pools a set are also drawn
   from inside the Phase 1 sample. If R1 there is within 2 SEs of R1 on the
   kept-out pools, KTK and TMT enter the by-set tables unflagged. Otherwise
@@ -171,16 +226,25 @@ judge. 0.25 is about a third of the deck-value wiring's reading on C (+0.77).
 - **Inconclusive.** Anything else, such as the judges disagreeing in sign or
   K5 labels.
 
+- **Promotion (→ change the promotion rule).** first − top, on pools where
+  the promotion fires, is −0.25 or worse on C and C+ (3 SEs), with the same
+  sign at 2 SEs on D. The deck score judge is left out of this rule because
+  it ranked those decks in the first place. A change is then a separate
+  registered experiment.
+- **Mana (→ mana optimization).** In a gap that counts (ranking, generation
+  or promotion), R7 puts half or more of the C+ reading in the land block.
+
 Ranking and generation can both count, and then both are reported. Neither
 rule is applied at a lower size: the rules are what next cycle's work is
 chosen on, and 0.25 is the size worth an engineering cycle.
 
-**R2 and R4 only point to follow-ups.** A follow-up is a separate registered
-change, never decided from this run.
-- **The promotion.** If first − top on the pools where it fires is −0.25 or
-  worse on C and C+ (3 SEs), the promotion gap is a candidate change. If that
-  reading's 95% interval is inside ±0.05, the promotion is called free.
-- **Power Up** is read the same way.
+**No production change is decided from this run.** Every change it points to
+is a separate registered experiment.
+- **The promotion is called free** if first − top on the pools where it fires
+  has a 95% interval inside ±0.05 on C and C+.
+- **Power Up** (first+P − first and human+P − human) counts as a gain or a
+  loss at 0.25 points or more, either sign, by the same size and SE rules. It
+  is called neutral if the 95% interval is inside ±0.05.
 
 ## Breakdowns (descriptive, no rule)
 
