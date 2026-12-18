@@ -148,3 +148,8 @@ the live app a finished draft's pool is full and the two charges agree.
 A sensitivity reading on pools of 42 cards or more is added after the run, as
 the estimate of the app's gain. It is labeled as such and decides nothing new:
 `combo_report.py --min-pool 42`, workflow `v3-promotion-lands-report.yml`.
+
+**Addendum result.** On pools of 42 cards or more, V3 − V0 reads +0.084 on
+C_e and −0.270 on the deck score judge, against +0.232 and +0.163 on all
+pools. Removing the promotion holds (+0.123 under V0, +0.251 under V3). See
+RESULTS.md.
