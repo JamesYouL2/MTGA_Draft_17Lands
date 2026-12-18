@@ -1,0 +1,56 @@
+# The Safe Core promotion report on run 50223562448's pools (its own report job
+# ran out of memory loading every output whole; the report now slims each file
+# as it loads). Runs on a push that changes this file on exp/safe-promotion.
+name: Safe Core promotion report
+
+on:
+  push:
+    branches: [exp/safe-promotion]
+    paths: [.github/workflows/safe-promotion-report.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  POOLS_RUN: "50223562448"
+  P: experiments/2026-12-17-safe-promotion
+  M: experiments/2026-12-17-measurement
+  SETS: '["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK", "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]'
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4 pytest
+      - run: python -m pytest -q $P/tests
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: promo-*
+          path: results
+          run-id: ${{ env.POOLS_RUN }}
+          github-token: ${{ github.token }}
+      - name: Checks, reading, rule
+        run: |
+          mkdir -p out
+          status=0
+          /usr/bin/time -v python $P/promo_report.py --results results --sets $(echo "$SETS" | jq -r '.[]') \
+            --cplus $M/frozen/C+.json --json out/report.json > out/report.md 2> out/time.txt || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          grep -E "Maximum resident|Elapsed" out/time.txt || true
+          tail -20 out/time.txt
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: promo-report
+          path: out/

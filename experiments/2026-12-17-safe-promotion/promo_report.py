@@ -7,8 +7,6 @@ names its label). P0 failing stops the report before any reading and exits 1.
 """
 
 import argparse
-import glob
-import gzip
 import json
 import math
 import os
@@ -22,7 +20,8 @@ SP = os.path.join(HERE, "..", "2026-12-17-same-pool")
 sys.path.insert(0, SP)
 sys.path.insert(0, os.path.join(HERE, "..", "2026-12-17-measurement"))
 from same_pool import GRADINGS, JUDGE_NAMES  # noqa: E402
-from same_pool_report import Data, combine, deck, fmt, k0, k5, win  # noqa: E402
+from same_pool_report import (Data, atypical_share, cards_hash, combine, deck, fmt, k0_prepared,  # noqa: E402
+                              load_slim, prepare, win)
 
 MARGIN = 0.05
 Z95 = 1.96
@@ -31,26 +30,51 @@ FACTS = ("n_colors", "off2_pips", "off2_spells", "src_short", "src_off2", "lands
          "cmc_mean", "q_mean", "creatures", "removal")
 
 
-def load(results):
-    out = defaultdict(dict)
-    for path in sorted(glob.glob(os.path.join(results, "**", "sp-*.json.gz"), recursive=True)):
-        with gzip.open(path, "rt", encoding="utf-8") as f:
-            d = json.load(f)
-        out[d["label"]][d["set"]] = d
-    return out
+def slim(r):
+    """What the report reads of one record: the first deck (its grades, label,
+    colors, facts and K5 flag) and the keys of the others it checks."""
+    key = lambda i: cards_hash(r["decks"][i])
+    f = r["decks"][r["roles"]["first"]]
+    first = {"cards": cards_hash(f), "win": f["win"], "label": f.get("label"), "rule_colors": f["rule_colors"],
+             "facts": {x: f["facts"].get(x) for x in FACTS}, "atypical": f.get("atypical")}
+    first["rating"] = f.get("rating")
+    safe = r["roles"].get("safe")
+    shown = {key(i) for i in r["shown"]}
+    hidden = [(r["decks"][i].get("label"), r["decks"][i]["rating"]) for i in r["generated"] if key(i) not in shown]
+    return {"id": r["id"], "kind": r["kind"], "in_training": r["in_training"], "fires": r["fires"],
+            "roles": {"first": 0}, "decks": [first], "hidden": hidden,
+            "gen": sorted(key(i) for i in r["generated"]),
+            "shown": sorted(key(i) for i in r["shown"]), "top": key(r["roles"]["top"]),
+            "safe": None if safe is None else key(safe)}
 
 
-def cards_key(d):
-    return json.dumps(d["cards"], sort_keys=True)
+def load(results, cplus):
+    return load_slim(results, slim, cplus)
 
 
-def p0(runs, sets):
+cards_key = cards_hash
+
+
+def label_collision(r):
+    """Suggest Deck keys its entries by display label ("G Splash U [Est: 3.5 wins]
+    (Power: 77)"): a later deck with the same label takes an earlier one's place
+    and the earlier deck isn't shown. True if a better deck that isn't shown has
+    the first deck's variant name and rounded power."""
+    f = deck(r, "first")
+    return any(label == f.get("label") and round(rating) == round(f["rating"]) and rating > f["rating"]
+               for label, rating in r.get("hidden", []))
+
+
+def p0(runs, sets, collisions=None):
+    """P0's failures; collisions (a Counter) counts the first-deck mismatches that a
+    label collision explains (PROTOCOL.md, amendment)."""
+    collisions = Counter() if collisions is None else collisions
     fails = []
     for label in LABELS:
         if label not in runs:
             fails.append(f"{label}: no results")
             continue
-        fails += [f"{label}: {x}" for x in k0(Data(runs[label], None), sets)]
+        fails += [f"{label}: {x}" for x in k0_prepared(runs[label], sets)]
     if fails:
         return fails
     for s in sets:
@@ -61,15 +85,15 @@ def p0(runs, sets):
             continue
         for i, b in base.items():
             h = head[i]
-            gen = lambda r: sorted(cards_key(r["decks"][j]) for j in r["generated"])
-            shown = lambda r: sorted(cards_key(r["decks"][j]) for j in r["shown"])
-            if gen(b) != gen(h):
+            if b["gen"] != h["gen"]:
                 fails.append(f"{s} {i}: base and head build different decks")
-            if shown(b) != shown(h):
+            if b["shown"] != h["shown"]:
                 fails.append(f"{s} {i}: base and head show different decks")
-            if cards_key(deck(h, "first")) != cards_key(deck(b, "top")):
+            if cards_key(deck(h, "first")) != b["top"] and label_collision(h):
+                collisions[s] += 1
+            elif cards_key(deck(h, "first")) != b["top"]:
                 fails.append(f"{s} {i}: head's first deck is not base's top-rated deck")
-            if b["fires"] and cards_key(deck(b, "first")) != cards_key(deck(b, "safe")):
+            if b["fires"] and cards_key(deck(b, "first")) != b["safe"]:
                 fails.append(f"{s} {i}: base's promotion fired but its first deck isn't Safe Core")
     return fails
 
@@ -105,12 +129,14 @@ def main(argv=None):
     args = ap.parse_args(argv)
     with open(args.cplus, encoding="utf-8") as f:
         cplus = json.load(f)
-    runs = load(args.results)
+    runs = load(args.results, cplus)
     rep = {}
     P = print
     P("# Safe Core promotion: head (no promotion) vs base (4.36)\n")
-    fails = p0(runs, args.sets)
-    rep["P0"] = {"pass": not fails, "failures": fails[:200], "failure count": len(fails)}
+    collisions = Counter()
+    fails = p0(runs, args.sets, collisions)
+    rep["P0"] = {"pass": not fails, "failures": fails[:200], "failure count": len(fails),
+                 "head first not base top, explained by a label collision": dict(collisions)}
     P("## P0 checks\n")
     if fails:
         P(f"**FAILED** ({len(fails)}):\n")
@@ -120,7 +146,9 @@ def main(argv=None):
             json.dump(rep, f, indent=1)
         raise SystemExit(1)
     P("Passed: every head has every set and passes K0; base and head build and show the same decks in "
-      "every pool; head's first deck is base's top-rated deck; base's fired promotions put Safe Core first.\n")
+      "every pool; head's first deck is base's top-rated deck (except where a label collision hides "
+      f"the top deck: {sum(collisions.values())} pools, {dict(collisions)}); base's fired promotions put "
+      "Safe Core first.\n")
 
     data = Data(runs["base"], cplus)
     headline = data.headline
@@ -174,10 +202,10 @@ def main(argv=None):
 
     typ = {}
     for label in ("base", "head"):
-        t = k5(Data(runs[label], cplus))
-        typ[label] = t.get("first", {}).get("atypical")
+        typ[label] = atypical_share(runs[label])
     rep["atypical first decks"] = typ
-    P(f"\nAtypical first decks (same-pool K5): base {typ['base']:.1%}, head {typ['head']:.1%}")
+    pct = lambda x: "n/a" if x is None else f"{x:.1%}"
+    P(f"\nAtypical first decks (same-pool K5): base {pct(typ['base'])}, head {pct(typ['head'])}")
 
     by_set = {}
     P("\n### By set (head − base, all pools)\n\n| set | flagged | deck score | C | C+ | D |\n|---|---|---|---|---|---|")
