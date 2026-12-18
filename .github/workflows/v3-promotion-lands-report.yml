@@ -1,0 +1,61 @@
+# Reports on run 50355763074's outputs: the registered report again (B2's exact
+# land-only stats now display as exact) and a sensitivity reading on pools of
+# 42 cards or more, added after the run (PROTOCOL.md, addendum). Runs on a push
+# that changes this file on exp/v3-promotion-lands.
+name: V3 x promotion, land switches (reports)
+
+on:
+  push:
+    branches: [exp/v3-promotion-lands]
+    paths: [.github/workflows/v3-promotion-lands-report.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  RUN: "50355763074"
+  FIT_RUN: "50225092772"
+  L: experiments/2026-12-18-v3-promotion-lands
+  SETS: '["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK", "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]'
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4 scipy==1.18.1 pytest
+      - run: python -m pytest -q $L/tests
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-fit
+          path: fit
+          run-id: ${{ env.FIT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: combo-[A-Z]*
+          path: results
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - name: The registered report, and pools of 42 cards or more
+        run: |
+          mkdir -p out
+          S=$(echo "$SETS" | jq -r '.[]')
+          python $L/combo_report.py --results results --fit fit --sets $S --json out/full.json > out/full.md
+          python $L/combo_report.py --results results --fit fit --sets $S --min-pool 42 \
+            --json out/pool42.json > out/pool42.md
+          cat out/pool42.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: combo-reports
+          path: out/

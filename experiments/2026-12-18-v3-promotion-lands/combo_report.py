@@ -44,14 +44,30 @@ def slim(r):
     shown = {key(i) for i in r["shown"]}
     top = r["roles"]["top"]
     return {"id": r["id"], "kind": r["kind"], "in_training": r["in_training"], "roles": {"first": 0},
+            "pool_n": sum(r["pool"].values()),
             "decks": [first], "gen": sorted(key(i) for i in r["generated"]), "shown": sorted(shown),
             "top": key(top), "top_rating": r["decks"][top].get("rating"),
             "hidden": [(r["decks"][i].get("label"), r["decks"][i]["rating"]) for i in r["generated"]
                        if key(i) not in shown]}
 
 
-def load(results, cplus=None):
-    return load_slim(results, slim, cplus)
+def load(results, cplus=None, min_pool=0):
+    """The slimmed outputs; with min_pool, only pools of at least that many cards
+    (basics aside), the same pools in every head."""
+    runs = load_slim(results, slim, cplus)
+    if min_pool:
+        for sets in runs.values():
+            for d in sets.values():
+                d["records"] = [r for r in d["records"] if r["pool_n"] >= min_pool]
+    return runs
+
+
+def fmt0(r, d=2):
+    """fmt, but a reading with no spread (the simulator's land-only stats, which
+    its fixed seed makes exact given the land count) shows as exact."""
+    if len(r) > 1 and r[1] is not None and math.isfinite(r[1]) and r[1] < 1e-9:
+        return f"{r[0]:+.{d}f} (exact)"
+    return fmt(r, d)
 
 
 def label_collision(r):
@@ -215,13 +231,20 @@ def main(argv=None):
     ap.add_argument("--fit", required=True)
     ap.add_argument("--sets", nargs="+", required=True)
     ap.add_argument("--json", required=True)
+    ap.add_argument("--min-pool", type=int, default=0,
+                    help="Sensitivity: only pools of at least this many cards, basics aside (added after the run)")
     args = ap.parse_args(argv)
     with open(os.path.join(args.fit, "eval", "C+.json"), encoding="utf-8") as f:
         cplus = json.load(f)
-    runs = load(args.results)
+    runs = load(args.results, min_pool=args.min_pool)
     rep = {}
     P = print
     P("# V3 × the Safe Core promotion, and V3's land switches (pool3)\n")
+    if args.min_pool:
+        P(f"**Sensitivity reading, added after the run:** only pools of {args.min_pool} cards or more (basics "
+          "aside). Shorter pools make Suggest Deck expect fewer spells than the graders do; the live app's "
+          "pools are full. The rules below are shown for reference; the registered verdict is the full run's.\n")
+    rep["min pool"] = args.min_pool
     allowed = defaultdict(Counter)
     fails = p0(runs, args.sets, allowed)
     rep["P0"] = {"pass": not fails, "failures": fails[:200], "failure count": len(fails),
@@ -334,8 +357,11 @@ def main(argv=None):
     sims = land_sims(args.results, headline)
     rep["B2 sets"] = sorted(sims)
     sg = defaultdict(lambda: defaultdict(list))
-    for d in sims.values():
+    for s, d in sims.items():
+        kept = {r["id"] for r in runs["V0"][s]["records"]}
         for p in d["pools"]:
+            if p["id"] not in kept:
+                continue
             k = transition(*p["lands"])
             for x in STATS:
                 sg[k][x].append(p["stats"][1][x] - p["stats"][0][x])
@@ -345,7 +371,7 @@ def main(argv=None):
       f"{', '.join(sorted(sims)) or 'none'})\n")
     P("| transition | pools | " + " | ".join(STATS) + " |\n|---|---|" + "---|" * len(STATS))
     for k in sorder:
-        P(f"| {k} | {len(sg[k]['mulligans'])} | " + " | ".join(fmt(rep["B2"][k][x], 2) for x in STATS) + " |")
+        P(f"| {k} | {len(sg[k]['mulligans'])} | " + " | ".join(fmt0(rep["B2"][k][x], 2) for x in STATS) + " |")
     with open(args.json, "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1, default=float)
 

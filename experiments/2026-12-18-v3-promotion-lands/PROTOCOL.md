@@ -129,3 +129,22 @@ run.
 - `land_sim.py` (B2, run in the pools jobs).
 - `tests/`.
 - Workflow: `.github/workflows/v3-promotion-lands.yml`.
+
+## Addendum after the run (2026-12-18): pool size
+
+Run 50355763074's verdict stands as registered: port V3 on the app without
+the promotion.
+
+Part B showed V0 picking first decks of 19–22 lands. In TDM, all 422 of them
+came from pools of 39–41 cards. 38% of TDM's pools have fewer than 42 cards,
+because the dumps' pools are the deck plus sideboard without basics.
+
+On a short pool, Suggest Deck charges for missing spells against the pool's
+own size: about 21 spells at 40 cards, so it fills with basics. The graders,
+and V3's score column, charge against a full 45-card pool. So on short pools
+the judges, and V3, mark V0's basic-padded decks down by up to 22 points. In
+the live app a finished draft's pool is full and the two charges agree.
+
+A sensitivity reading on pools of 42 cards or more is added after the run, as
+the estimate of the app's gain. It is labeled as such and decides nothing new:
+`combo_report.py --min-pool 42`, workflow `v3-promotion-lands-report.yml`.

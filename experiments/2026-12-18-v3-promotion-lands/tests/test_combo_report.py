@@ -79,3 +79,25 @@ def test_removal_rule_needs_every_lower_bound_above_the_margin():
 def test_transitions_are_labeled_by_land_counts():
     assert cr.transition(17, 17) == "same land count"
     assert cr.transition(17.0, 16.0) == "17 → 16"
+
+
+def test_min_pool_keeps_the_same_pools_in_every_head(tmp_path):
+    import gzip
+    import json
+
+    for label in cr.LABELS:
+        recs = [record(i, A, B, 50.0) for i in range(3)]
+        for i, r in enumerate(recs):
+            r["pool"] = {"A": 40 + i}  # 40, 41, 42 cards
+        out = {"set": "MKM", "records": recs, "sampled": {"main": 3}, "left_out": [], "decks_only": False,
+               "label": label, "scorer": "V3.json" if label.startswith("V3") else None}
+        with gzip.open(tmp_path / f"sp-{label}-MKM.json.gz", "wt") as f:
+            json.dump(out, f)
+    runs = cr.load(str(tmp_path), min_pool=41)
+    for label in cr.LABELS:
+        assert [r["pool_n"] for r in runs[label]["MKM"]["records"]] == [41, 42]
+
+
+def test_a_reading_with_no_spread_shows_as_exact():
+    assert cr.fmt0((1.82, 0.0, 9)) == "+1.82 (exact)"
+    assert cr.fmt0((1.82, 0.5, 9)).startswith("+1.82 (0.50)")
