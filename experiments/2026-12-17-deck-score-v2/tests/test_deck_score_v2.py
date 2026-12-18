@@ -1,5 +1,7 @@
 """E3's bad decks, the sign-constrained fit, and the report's checks and rules."""
 
+import copy
+
 import numpy as np
 
 import guard
@@ -137,7 +139,8 @@ def record(i, first_cards, first_win, guard_v=None, guard_win=None):
         g: {j: first_win for j in same_pool.JUDGE_NAMES} for g in same_pool.GRADINGS}
     r["guard"], r["guard_v"] = {}, {}
     for change, v in (guard_v or {}).items():
-        r["decks"].append({"cards": {"G": 40}, "roles": [], "guard": change, "win": {
+        r["decks"].append({"cards": {"G": 40}, "roles": [], "guard": change, "n_cards": 40, "judged": True,
+                           "from_pool": True, "win": {
             g: {j: guard_win[change] for j in same_pool.JUDGE_NAMES} for g in same_pool.GRADINGS}})
         r["guard"][change] = len(r["decks"]) - 1
         r["guard_v"][change] = v
@@ -145,10 +148,11 @@ def record(i, first_cards, first_win, guard_v=None, guard_win=None):
 
 
 def runs(per_label):
-    wrap = lambda recs, label: {"MKM": {"records": recs, "sampled": {"main": len(recs)}, "left_out": [],
-                                        "decks_only": False, "label": label,
-                                        "scorer": None if label == "V0" else f"{label}.json",
-                                        "guard_spec": "V0.json" if label == "V0" else f"{label}.json"}}
+    """The runs as the report holds them: each output checked and slimmed (v2_report.load)."""
+    wrap = lambda recs, label: {"MKM": v2_report.prepare(
+        {"set": "MKM", "records": copy.deepcopy(recs), "sampled": {"main": len(recs)}, "left_out": [],
+         "decks_only": False, "label": label, "scorer": None if label == "V0" else f"{label}.json",
+         "guard_spec": "V0.json" if label == "V0" else f"{label}.json"}, v2_report.slim)}
     return {label: wrap(recs, label) for label, recs in per_label.items()}
 
 

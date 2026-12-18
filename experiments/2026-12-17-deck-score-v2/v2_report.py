@@ -8,8 +8,6 @@ the report before any reading and exits 1.
 """
 
 import argparse
-import glob
-import gzip
 import json
 import math
 import os
@@ -23,7 +21,8 @@ SP = os.path.join(HERE, "..", "2026-12-17-same-pool")
 sys.path.insert(0, SP)
 sys.path.insert(0, os.path.join(HERE, "..", "2026-12-17-measurement"))
 from same_pool import GRADINGS, JUDGE_NAMES  # noqa: E402
-from same_pool_report import Data, combine, deck, fmt, k0, k5, win  # noqa: E402
+from same_pool_report import (Data, atypical_share, cards_hash, combine, deck, fmt, k0_prepared,  # noqa: E402
+                              load_slim, prepare, win)
 from guard import CHANGES  # noqa: E402
 
 MARGIN = 0.05
@@ -35,17 +34,26 @@ FACTS = ("n_colors", "off2_pips", "off2_spells", "src_short", "lands", "duals", 
 NAME = {"deck score": "deck score", "C": "C_e", "C+": "C+_e", "D": "D_e"}
 
 
-def load(results):
-    out = defaultdict(dict)
-    for path in sorted(glob.glob(os.path.join(results, "**", "sp-*.json.gz"), recursive=True)):
-        with gzip.open(path, "rt", encoding="utf-8") as f:
-            d = json.load(f)
-        out[d["label"]][d["set"]] = d
-    return out
+def slim(r):
+    """What the report reads of one record: the first deck (grades, colors, facts,
+    K5 flag), E3's changed decks (grades) and the keys of the builds."""
+    f = r["decks"][r["roles"]["first"]]
+    first = {"cards": cards_hash(f), "win": f["win"], "rule_colors": f["rule_colors"],
+             "facts": {x: f["facts"].get(x) for x in FACTS}, "atypical": f.get("atypical")}
+    decks, guard = [first], {}
+    for change, i in (r.get("guard") or {}).items():
+        decks.append({"win": r["decks"][i]["win"]})
+        guard[change] = len(decks) - 1
+    return {"id": r["id"], "kind": r["kind"], "in_training": r["in_training"], "roles": {"first": 0},
+            "decks": decks, "guard": guard, "guard_v": r.get("guard_v") or {},
+            "gen": sorted(cards_hash(r["decks"][i]) for i in r["generated"])}
 
 
-def cards_key(d):
-    return json.dumps(d["cards"], sort_keys=True)
+def load(results, cplus):
+    return load_slim(results, slim, cplus)
+
+
+cards_key = cards_hash
 
 
 def p0(runs, sets, fit):
@@ -54,7 +62,7 @@ def p0(runs, sets, fit):
         if label not in runs:
             fails.append(f"{label}: no results")
             continue
-        fails += [f"{label}: {x}" for x in k0(Data(runs[label], None), sets)]
+        fails += [f"{label}: {x}" for x in k0_prepared(runs[label], sets)]
         want_scorer = label != "V0"
         for s, d in runs[label].items():
             if bool(d.get("scorer")) != want_scorer:
@@ -69,7 +77,7 @@ def p0(runs, sets, fit):
         fails.append("fit: development and evaluation halves are the same")
     if fails:
         return fails
-    gen = lambda r: sorted(cards_key(r["decks"][j]) for j in r["generated"])
+    gen = lambda r: r["gen"]
     for s in sets:
         base = {r["id"]: r for r in runs["V0"][s]["records"]}
         for label in CANDIDATES:
@@ -159,7 +167,7 @@ def main(argv=None):
         fit = json.load(f)
     with open(os.path.join(args.fit, "eval", "C+.json"), encoding="utf-8") as f:
         cplus = json.load(f)
-    runs = load(args.results)
+    runs = load(args.results, cplus)
     rep = {}
     P = print
     P("# A refit deck score for Suggest Deck's ranking (2B): V1-V5 against V0 (4.36)\n")
@@ -215,7 +223,7 @@ def main(argv=None):
 
     # What changes, and typical decks.
     rep["what changes"], rep["atypical first decks"] = {}, {}
-    typ0 = k5(data).get("first", {}).get("atypical")
+    typ0 = atypical_share(runs["V0"])
     rep["atypical first decks"]["V0"] = typ0
     P("\n### What changes (headline pools)\n")
     P("| V | first deck changes | colors change | splash added | 3+ rule colors | atypical first decks | "
@@ -238,7 +246,7 @@ def main(argv=None):
                 n["3+"] += len(h["rule_colors"][0]) >= 3
                 for x in FACTS:
                     facts[x].append(h["facts"][x] - f["facts"][x])
-        typ = k5(Data(runs[v], cplus)).get("first", {}).get("atypical")
+        typ = atypical_share(runs[v])
         ch = max(1, n["changed"])
         w = {"first deck changes": n["changed"] / max(1, n["pools"]), "colors change": n["colors"] / ch,
              "splash added": n["splash"] / ch, "3+ rule colors": n["3+"] / ch,
