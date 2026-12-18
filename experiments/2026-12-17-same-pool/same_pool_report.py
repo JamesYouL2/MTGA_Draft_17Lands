@@ -74,6 +74,63 @@ def load(results):
     return sets, k2
 
 
+def cards_hash(d):
+    """A short key for a deck's cards (a slim record keeps it in place of them)."""
+    import hashlib
+
+    c = d["cards"]
+    return c if isinstance(c, str) else hashlib.sha1(json.dumps(c, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def prepare(d, slim, cplus=None):
+    """One same_pool.py output, checked whole and then slimmed, so that many fit in
+    memory: K0's failures go in d["k0"], K5 (with cplus) marks each deck
+    "atypical", then slim(record) replaces each record."""
+    data = Data({d["set"]: d}, cplus)
+    d["k0"] = k0(data, [d["set"]])
+    if cplus is not None:
+        k5(data)
+    d["records"] = [slim(r) for r in d["records"]]
+    return d
+
+
+def load_slim(results, slim, cplus=None):
+    """{label: {set: prepared output}} for every sp-*.json.gz under results."""
+    out = defaultdict(dict)
+    for path in sorted(glob.glob(os.path.join(results, "**", "sp-*.json.gz"), recursive=True)):
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            d = json.load(f)
+        out[d.get("label", "")][d["set"]] = prepare(d, slim, cplus)
+        del d
+    return out
+
+
+def k0_prepared(sets, expected_sets):
+    """K0 over prepared outputs: the set coverage, then each file's own failures."""
+    fails = []
+    missing = sorted(set(expected_sets) - set(sets))
+    if missing:
+        fails.append(f"sets missing: {missing}")
+    extra = sorted(set(sets) - set(expected_sets))
+    if extra:
+        fails.append(f"unexpected sets: {extra}")
+    for s, d in sorted(sets.items()):
+        fails += d["k0"]
+    return fails
+
+
+def atypical_share(sets, role="first"):
+    """K5's atypical share for one role over prepared outputs (main pools of sets with K5 flags)."""
+    a = n = 0
+    for d in sets.values():
+        for r in d["records"]:
+            x = deck(r, role)
+            if r["kind"] == "main" and x is not None and x.get("atypical") is not None:
+                a += bool(x["atypical"])
+                n += 1
+    return a / n if n else None
+
+
 def deck(r, role):
     i = r["roles"].get(role)
     return None if i is None else r["decks"][i]

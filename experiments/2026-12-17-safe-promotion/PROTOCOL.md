@@ -93,3 +93,24 @@ is the plan's 0.05 points.
 
 `promo_report.py` here; `pools.py`, `same_pool.py` and `same_pool_report.py`
 in `2026-12-17-same-pool`; workflow `.github/workflows/safe-promotion.yml`.
+
+## Amendment after P0 failed (2026-12-17, before any reading was seen)
+
+Run 50223562448 built every pool; its report job ran out of memory (it loaded
+all 57 outputs whole). The report now checks each output whole as it loads,
+then keeps only what it reads; the rerun is
+`.github/workflows/safe-promotion-report.yml`.
+
+On a local check of two sets (HOB, MSH), P0 failed in two HOB pools: head's
+first deck was not base's top-rated deck. The cause is a separate,
+pre-existing Suggest Deck bug, in both heads. It keys its entries by display
+label ("G Splash U [Est: 3.5 wins] (Power: 77)"). When two builds share a
+label, the later one takes the earlier one's place and the earlier one isn't
+shown. In both pools the dropped deck was the top-rated build (76.98 against
+the 76.54 shown in its place).
+
+So that P0 check now passes a pool where a better deck that isn't shown has the
+first deck's variant name and rounded power (a label collision), and the
+report counts these pools. Any other mismatch still fails P0. Readings keep
+every pool: this is how the app behaves. The collision bug goes to its own
+change.
