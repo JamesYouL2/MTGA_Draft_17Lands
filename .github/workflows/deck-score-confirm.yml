@@ -1,0 +1,169 @@
+# experiments/2026-12-18-deck-score-confirm/PROTOCOL.md: V2 and V3 (2B's fit,
+# run 50225092772) against V0 on fresh pools (salt pool3, pool1 and pool2
+# drafts left out), on 4.36. Runs on a push that changes this file on
+# exp/deck-score-confirm.
+name: Deck score confirmation (V2, V3)
+
+on:
+  push:
+    branches: [exp/deck-score-confirm]
+    paths: [.github/workflows/deck-score-confirm.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  BASE_SHA: bb9b8bf82cdff58ec449825e0feec1068041958b
+  FIT_RUN: "50225092772"
+  PREP_RUN: "47858854299"
+  SAMEPOOL_RUN: "50217460472"
+  PROMO_RUN: "50223562448"
+  E: experiments/2026-12-17-same-pool
+  K: experiments/2026-12-18-deck-score-confirm
+  V: experiments/2026-12-17-deck-score-v2
+  GUARD_POOLS: "500"
+  SETS: '["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK", "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]'
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - run: |
+          poetry run python -m pytest -q $K/tests
+          poetry run python -m pytest -q $V/tests
+          poetry run python -m pytest -q $E/tests
+
+  pools:
+    name: Pools ${{ matrix.set }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.BASE_SHA }}
+          path: base-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-fit
+          path: fit
+          run-id: ${{ env.FIT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: sp-full-${{ matrix.set }}
+          path: pool1
+          run-id: ${{ env.SAMEPOOL_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: promo-${{ matrix.set }}
+          path: pool2
+          run-id: ${{ env.PROMO_RUN }}
+          github-token: ${{ github.token }}
+      - name: Sample fresh pools (pool3), pool1 and pool2 drafts left out
+        run: |
+          rm -rf pool2/sp
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          python $E/pools.py --games games.csv.gz --set $SET --n 10000 --n-in 1000 --salt pool3 \
+            --exclude pool1/pools/pools-$SET.json.gz pool2/pools/pools-$SET.json.gz \
+            --out pools/pools-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          rm games.csv.gz
+      - name: No pool1 or pool2 draft is used
+        run: |
+          python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import gzip, json, os
+          s = os.environ["SET"]
+          drafts = lambda p: {x["id"].split(":")[0] for x in json.load(gzip.open(p, "rt"))["pools"]}
+          new = drafts(f"pools/pools-{s}.json.gz")
+          for old in (f"pool1/pools/pools-{s}.json.gz", f"pool2/pools/pools-{s}.json.gz"):
+              shared = new & drafts(old)
+              print(f"{s}: {len(new)} pool3 drafts, {len(shared)} shared with {old.split('/')[0]}")
+              assert not shared
+          PY
+      - name: Build and grade V0, V2, V3
+        run: |
+          R=$GITHUB_WORKSPACE
+          F=$R/fit
+          cd $E
+          for L in V0 V2 V3; do
+            if [ $L = V0 ]; then X="--guard-spec $F/V0.json"; else X="--scorer $F/$L.json"; fi
+            PYTHONHASHSEED=0 poetry run python same_pool.py --src $R/base-copy --pools $R/pools/pools-$SET.json.gz \
+              --prep $R/prep --judges $F/eval/C.json $F/eval/C+.json $F/eval/D.json --set $SET --label $L \
+              --guard $GUARD_POOLS $X --out $R/sp/sp-$L-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: confirm-${{ matrix.set }}
+          path: |
+            sp/
+            pools/
+
+  report:
+    needs: pools
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-fit
+          path: fit
+          run-id: ${{ env.FIT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: confirm-*
+          path: results
+      - name: Checks, readings, rules
+        run: |
+          mkdir -p out
+          status=0
+          /usr/bin/time -v python $K/confirm_report.py --results results --fit fit \
+            --sets $(echo "$SETS" | jq -r '.[]') --json out/report.json > out/report.md 2> out/time.txt || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          tail -25 out/time.txt
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: confirm-report
+          path: out/

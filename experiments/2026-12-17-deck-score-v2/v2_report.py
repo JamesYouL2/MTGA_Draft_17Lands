@@ -56,9 +56,10 @@ def load(results, cplus):
 cards_key = cards_hash
 
 
-def p0(runs, sets, fit):
+def p0(runs, sets, fit, labels=LABELS):
+    """P0's failures for V0 and the candidates in labels."""
     fails = []
-    for label in LABELS:
+    for label in labels:
         if label not in runs:
             fails.append(f"{label}: no results")
             continue
@@ -69,7 +70,7 @@ def p0(runs, sets, fit):
                 fails.append(f"{label} {s}: scorer is {d.get('scorer')!r}")
             if not d.get("guard_spec"):
                 fails.append(f"{label} {s}: no E3 (guard) score")
-    for name in LABELS:
+    for name in labels:
         if name not in fit.get("V", {}) or name not in fit.get("E1", {}):
             fails.append(f"fit: {name} missing from fit.json")
     split = fit.get("split", {})
@@ -80,7 +81,7 @@ def p0(runs, sets, fit):
     gen = lambda r: r["gen"]
     for s in sets:
         base = {r["id"]: r for r in runs["V0"][s]["records"]}
-        for label in CANDIDATES:
+        for label in labels[1:]:
             other = {r["id"]: r for r in runs[label][s]["records"]}
             if set(base) != set(other):
                 fails.append(f"{label} {s}: pools differ from V0's ({len(set(base) ^ set(other))})")
