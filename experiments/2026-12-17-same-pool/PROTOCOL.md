@@ -292,3 +292,19 @@ one set), `same_pool_report.py` (checks, readings, rules, breakdowns),
 `tests/`; workflow `.github/workflows/same-pool.yml`: one job a set, then the
 report. Every deck list is saved as an artifact, so other builders can be
 tried on the same pools later.
+
+## Implementation notes (2026-12-17, before the smoke run)
+
+Choices the code had to make, all before any run:
+
+- **safe is treated like splash and soup.** A pool with no deck of at most two
+  identity colors has no Safe Core entry, so K0 counts pools without one
+  instead of failing.
+- **A deck short of spells is charged, not dropped.** Its deck score keeps the
+  missing-spell charge. Phase 1 dropped such decks; here every deck in the
+  table must be graded.
+- **R7 also splits R6**, because the mana rule needs the generation gap's land
+  block.
+- **K2 size.** The smoke run rebuilds all 100 pools a set under the second seed;
+  screen and full rebuild 200, as registered.
+- **K4 size.** The smoke run's in-training pools are 100 a set.

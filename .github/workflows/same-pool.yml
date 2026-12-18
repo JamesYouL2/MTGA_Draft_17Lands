@@ -1,0 +1,152 @@
+# experiments/2026-12-17-same-pool/PROTOCOL.md: the drafter's deck against the
+# decks Suggest Deck builds from the same pool, graded by the frozen judges.
+# stage.json picks the run: smoke (100 pools in DSK, FDN, TMT), screen (1,000 a
+# set, 19 sets) or full (10,000 a set). Runs on a push that changes stage.json
+# or this file on exp/same-pool-decks.
+name: Same-pool decks (Phase 2A)
+
+on:
+  push:
+    branches: [exp/same-pool-decks]
+    paths: [experiments/2026-12-17-same-pool/stage.json, .github/workflows/same-pool.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  APP_SHA: bb9b8bf82cdff58ec449825e0feec1068041958b
+  PREP_RUN: "47858854299"
+  E: experiments/2026-12-17-same-pool
+  M: experiments/2026-12-17-measurement
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      stage: ${{ steps.plan.outputs.stage }}
+      sets: ${{ steps.plan.outputs.sets }}
+      n: ${{ steps.plan.outputs.n }}
+      n_in: ${{ steps.plan.outputs.n_in }}
+      k2: ${{ steps.plan.outputs.k2 }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          stage = json.load(open("experiments/2026-12-17-same-pool/stage.json"))["stage"]
+          every = ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+                   "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+          sets, n, n_in, k2 = {"smoke": (["DSK", "FDN", "TMT"], 100, 100, 100),
+                               "screen": (every, 1000, 1000, 200),
+                               "full": (every, 10000, 1000, 200)}[stage]
+          print(f"stage={stage}")
+          print(f"sets={json.dumps(sets)}")
+          print(f"n={n}")
+          print(f"n_in={n_in}")
+          print(f"k2={k2}")
+          PY
+          cat "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - name: Same-pool tests, then Phase 1's
+        run: |
+          poetry run python -m pytest -q $E/tests
+          poetry run python -m pytest -q $M/tests
+
+  pools:
+    name: Pools ${{ matrix.set }}
+    needs: [plan, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(needs.plan.outputs.sets) }}
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - name: Sample pools
+        run: |
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          python $E/pools.py --games games.csv.gz --set $SET --n ${{ needs.plan.outputs.n }} \
+            --n-in ${{ needs.plan.outputs.n_in }} --out pools/pools-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          rm games.csv.gz
+      - name: Build and grade (seed 0), and build again under seed 1 (K2)
+        run: |
+          R=$GITHUB_WORKSPACE
+          F=$R/$M/frozen
+          cd $E
+          PYTHONHASHSEED=0 poetry run python same_pool.py --src $R/app-copy --pools $R/pools/pools-$SET.json.gz \
+            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --out $R/sp/sp-$SET.json.gz \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          PYTHONHASHSEED=1 poetry run python same_pool.py --src $R/app-copy --pools $R/pools/pools-$SET.json.gz \
+            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --limit ${{ needs.plan.outputs.k2 }} \
+            --decks-only --out $R/sp/k2-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sp-${{ needs.plan.outputs.stage }}-${{ matrix.set }}
+          path: |
+            sp/
+            pools/
+
+  report:
+    needs: [plan, pools]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sp-${{ needs.plan.outputs.stage }}-*
+          path: results
+      - name: Checks, readings, rules, breakdowns
+        env:
+          SETS: ${{ needs.plan.outputs.sets }}
+        run: |
+          mkdir -p out
+          status=0
+          python $E/same_pool_report.py --results results --stage ${{ needs.plan.outputs.stage }} \
+            --sets $(echo "$SETS" | jq -r '.[]') \
+            --cplus $M/frozen/C+.json --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: report-${{ needs.plan.outputs.stage }}
+          path: out/
