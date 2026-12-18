@@ -345,6 +345,9 @@ def main(argv=None):
     ap.add_argument("--set", required=True)
     ap.add_argument("--limit", type=int, default=0, help="Only the first N pools of each kind")
     ap.add_argument("--decks-only", action="store_true", help="Build only (check K2)")
+    ap.add_argument("--promote-gap", type=float, default=None,
+                    help="Set deck_builder.SAFE_DECK_PROMOTE_TO_TOP_GAP (a descriptive head)")
+    ap.add_argument("--label", default="", help="The head's name, saved in the output")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
@@ -358,6 +361,10 @@ def main(argv=None):
         pools = json.load(f)
     halves = {h: Half(os.path.join(args.prep, args.set, f"ratings_{'ab'[h - 1]}.json.gz")) for h in (1, 2)}
     builder = Builder()
+    if args.promote_gap is not None:
+        if not hasattr(builder.db, "SAFE_DECK_PROMOTE_TO_TOP_GAP"):
+            raise SystemExit("--promote-gap: this app copy has no Safe Core promotion")
+        builder.db.SAFE_DECK_PROMOTE_TO_TOP_GAP = args.promote_gap
     plist = pools["pools"]
     if args.limit:
         seen = Counter()
@@ -380,7 +387,7 @@ def main(argv=None):
         judge_all(records, judges, halves[1].f.scorer)
     seconds = time.time() - start
 
-    out = {"set": args.set, "seconds": round(seconds, 1), "decks_only": args.decks_only,
+    out = {"set": args.set, "label": args.label, "promote_gap": args.promote_gap, "seconds": round(seconds, 1), "decks_only": args.decks_only,
            "pythonhashseed": os.environ.get("PYTHONHASHSEED"), "pool_counts": pools["counts"],
            "sampled": dict(Counter(p["kind"] for p in plist)),
            "left_out": [[k, why, n] for (k, why), n in sorted(left_out.items())],

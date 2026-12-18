@@ -81,6 +81,17 @@ def test_main_pools_avoid_the_phase1_sample_and_fall_back_when_none_are_left(tmp
     assert [p["kind"] for p in d["pools"]] == ["main"] * 5 and all(p["in_training"] for p in d["pools"])
 
 
+def test_excluded_drafts_are_never_sampled(tmp_path):
+    path = dump(tmp_path, [row(f"d{i}", 0) for i in range(10)])
+    other = tmp_path / "other.json.gz"
+    with gzip.open(other, "wt") as f:
+        json.dump({"pools": [{"draft": "d3"}, {"draft": "d7"}]}, f)
+    exclude = pools.excluded_drafts([str(other)])
+    kept, drafts = pools.sample(path, set(), 20, 20, "pool2", exclude)
+    assert set(kept["out"]) == {f"d{i}" for i in range(10)} - {"d3", "d7"}
+    assert drafts["out"] == 8
+
+
 def test_key_fields_reads_quoted_lines():
     cols = pools.key_columns(HEADER.split(","))
     assert cols == (2, 5)

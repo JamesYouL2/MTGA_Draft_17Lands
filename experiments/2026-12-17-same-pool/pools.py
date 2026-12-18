@@ -104,7 +104,16 @@ def parse(fields, col, deck_cols, sb_cols):
     }
 
 
-def sample(path, sample1, n, n_in, salt):
+def excluded_drafts(paths):
+    """Drafts already used by another run's pools (pools.py outputs)."""
+    out = set()
+    for path in paths:
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            out |= {p["draft"] for p in json.load(f)["pools"]}
+    return out
+
+
+def sample(path, sample1, n, n_in, salt, exclude=frozenset()):
     """{kind: {draft: record}}: the lowest draft hashes outside and inside sample1."""
     heaps = {"out": [], "in": []}
     size = {"out": n, "in": n_in}
@@ -118,6 +127,8 @@ def sample(path, sample1, n, n_in, salt):
         sb_cols = [(i, c[len("sideboard_"):]) for i, c in enumerate(header) if c.startswith("sideboard_")]
         for line in lines:
             draft, build = key_fields(line, cols)
+            if draft in exclude:
+                continue
             kind = "in" if draft in sample1 else "out"
             drafts[kind].add(draft)
             heap, k = heaps[kind], kept[kind]
@@ -149,12 +160,15 @@ def main(argv=None):
     ap.add_argument("--salt", default="pool1")
     ap.add_argument("--meas-salt", default="meas1")
     ap.add_argument("--meas-n", type=int, default=60000)
+    ap.add_argument("--exclude", nargs="*", default=[],
+                    help="Other runs' pools files: their drafts are left out")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
 
+    exclude = excluded_drafts(args.exclude)
     sample1, decks = phase1_drafts(args.games, args.meas_n, args.meas_salt)
     # The main pools may have to come from inside the sample: keep enough of both.
-    kept, drafts = sample(args.games, sample1, args.n, max(args.n, args.n_in), args.salt)
+    kept, drafts = sample(args.games, sample1, args.n, max(args.n, args.n_in), args.salt, exclude)
     by_hash = lambda recs: sorted(recs.values(), key=lambda r: r["hash"])
     out_pools, in_pools = by_hash(kept["out"]), by_hash(kept["in"])
     if drafts["out"] >= args.min_out:
@@ -172,7 +186,8 @@ def main(argv=None):
                           "half": half(r["draft"]), **r})
     counts = {"decks in dump": decks, "drafts in dump": drafts["out"] + drafts["in"],
               "drafts outside the Phase 1 sample": drafts["out"], "main pools": len(main_pools),
-              "main pools in training": main_in_training, "k4 pools": len(k4)}
+              "main pools in training": main_in_training, "k4 pools": len(k4),
+              "drafts excluded (other runs' pools)": len(exclude)}
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with gzip.open(args.out, "wt", encoding="utf-8") as f:
         json.dump({"set": args.set, "salt": args.salt, "counts": counts, "pools": pools}, f)
