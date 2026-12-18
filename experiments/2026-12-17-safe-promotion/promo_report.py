@@ -45,6 +45,7 @@ def slim(r):
             "roles": {"first": 0}, "decks": [first], "hidden": hidden,
             "gen": sorted(key(i) for i in r["generated"]),
             "shown": sorted(key(i) for i in r["shown"]), "top": key(r["roles"]["top"]),
+            "top_rating": r["decks"][r["roles"]["top"]].get("rating"),
             "safe": None if safe is None else key(safe)}
 
 
@@ -65,10 +66,12 @@ def label_collision(r):
                for label, rating in r.get("hidden", []))
 
 
-def p0(runs, sets, collisions=None):
-    """P0's failures; collisions (a Counter) counts the first-deck mismatches that a
-    label collision explains (PROTOCOL.md, amendment)."""
+def p0(runs, sets, collisions=None, ties=None):
+    """P0's failures; collisions and ties (Counters) count the first-deck mismatches
+    that a label collision or a tie for the top rating explains (PROTOCOL.md,
+    amendments)."""
     collisions = Counter() if collisions is None else collisions
+    ties = Counter() if ties is None else ties
     fails = []
     for label in LABELS:
         if label not in runs:
@@ -89,7 +92,10 @@ def p0(runs, sets, collisions=None):
                 fails.append(f"{s} {i}: base and head build different decks")
             if b["shown"] != h["shown"]:
                 fails.append(f"{s} {i}: base and head show different decks")
-            if cards_key(deck(h, "first")) != b["top"] and label_collision(h):
+            mismatch = cards_key(deck(h, "first")) != b["top"]
+            if mismatch and b.get("top_rating") is not None and deck(h, "first")["rating"] == b["top_rating"]:
+                ties[s] += 1
+            elif mismatch and label_collision(h):
                 collisions[s] += 1
             elif cards_key(deck(h, "first")) != b["top"]:
                 fails.append(f"{s} {i}: head's first deck is not base's top-rated deck")
@@ -133,10 +139,11 @@ def main(argv=None):
     rep = {}
     P = print
     P("# Safe Core promotion: head (no promotion) vs base (4.36)\n")
-    collisions = Counter()
-    fails = p0(runs, args.sets, collisions)
+    collisions, ties = Counter(), Counter()
+    fails = p0(runs, args.sets, collisions, ties)
     rep["P0"] = {"pass": not fails, "failures": fails[:200], "failure count": len(fails),
-                 "head first not base top, explained by a label collision": dict(collisions)}
+                 "head first not base top, explained by a label collision": dict(collisions),
+                 "head first not base top, tied for the top rating": dict(ties)}
     P("## P0 checks\n")
     if fails:
         P(f"**FAILED** ({len(fails)}):\n")
@@ -147,7 +154,8 @@ def main(argv=None):
         raise SystemExit(1)
     P("Passed: every head has every set and passes K0; base and head build and show the same decks in "
       "every pool; head's first deck is base's top-rated deck (except where a label collision hides "
-      f"the top deck: {sum(collisions.values())} pools, {dict(collisions)}); base's fired promotions put "
+      f"the top deck: {sum(collisions.values())} pools, {dict(collisions)}; or where two decks tie for "
+      f"the top rating: {sum(ties.values())} pools, {dict(ties)}); base's fired promotions put "
       "Safe Core first.\n")
 
     data = Data(runs["base"], cplus)

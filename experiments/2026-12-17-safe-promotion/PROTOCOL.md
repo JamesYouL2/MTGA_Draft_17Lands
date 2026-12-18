@@ -114,3 +114,11 @@ first deck's variant name and rounded power (a label collision), and the
 report counts these pools. Any other mismatch still fails P0. Readings keep
 every pool: this is how the app behaves. The collision bug goes to its own
 change.
+
+**Second amendment (2026-12-17, still before any reading was seen).** The
+report-only rerun (run 50232024264) passed every check but this one in three
+pools (LTR, OTJ, SOS). In each, the Safe Core deck and a soup deck have exactly
+the same rating. Base's promotion (gap 0) puts Safe Core first, and head's
+stable sort keeps the soup deck first. Both are top-rated, so the check was
+too strict: a first deck with base's top rating now passes, and the report
+counts these ties.

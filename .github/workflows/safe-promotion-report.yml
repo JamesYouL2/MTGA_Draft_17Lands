@@ -18,6 +18,7 @@ defaults:
 
 env:
   POOLS_RUN: "50223562448"
+  ATTEMPT: "2"  # P0 tie amendment
   P: experiments/2026-12-17-safe-promotion
   M: experiments/2026-12-17-measurement
   SETS: '["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK", "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]'
