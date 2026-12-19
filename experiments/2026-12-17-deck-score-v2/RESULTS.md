@@ -1,5 +1,10 @@
 # A refit deck score for Suggest Deck's ranking (2B): results (2026-12-17)
 
+> **Superseded (2026-12-18).** The verdict is now "no practical gain", not V2. See
+> [the pool-size re-read](../2026-12-18-pool-size-reread/RESULTS.md): these
+> numbers charged short pools for missing spells as if they had 45 cards,
+> which Suggest Deck does not do.
+
 - **Runs.** Fit and pools: run 50225092772. Report: run 50247040782,
   [reports/full.md](reports/full.md). The run's own report job ran out of
   memory, so the report was rerun on the same artifacts; nothing in the

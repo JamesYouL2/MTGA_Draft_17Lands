@@ -1,5 +1,10 @@
 # Same-pool decks: results
 
+> **Superseded (2026-12-18).** The ranking verdict no longer holds; the promotion verdict does. See
+> [the pool-size re-read](../2026-12-18-pool-size-reread/RESULTS.md): these
+> numbers charged short pools for missing spells as if they had 45 cards,
+> which Suggest Deck does not do.
+
 Run [50217460472](https://github.com/JamesYouL2/MTGA_Draft_17Lands/actions/runs/50217460472),
 protocol in [PROTOCOL.md](PROTOCOL.md) (registered and amended before any run).
 186,994 real pools from 19 sets: 10,000 a set, except HOB, which has only 6,994

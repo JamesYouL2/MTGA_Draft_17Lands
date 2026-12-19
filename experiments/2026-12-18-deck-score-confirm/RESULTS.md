@@ -1,5 +1,10 @@
 # Confirming V2 and V3 on fresh pools: results (2026-12-18)
 
+> **Superseded (2026-12-18).** This confirmation of V3 no longer supports a port. See
+> [the pool-size re-read](../2026-12-18-pool-size-reread/RESULTS.md): these
+> numbers charged short pools for missing spells as if they had 45 cards,
+> which Suggest Deck does not do.
+
 - **Run.** 50338127481, with report [reports/full.md](reports/full.md).
 - **Pools.** Salt pool3; the pools job checked that no pool1 or pool2 draft
   is used.
