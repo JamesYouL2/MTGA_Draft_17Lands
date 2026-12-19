@@ -102,6 +102,7 @@ class TestFilterFixing:
         return _castable_on_turn(
             np.arange(40), 0, 9, 3, a.is_land, a.is_ramp, a.is_filter,
             a.costs, a.mana_produced, a.pips, a.pip_count, a.generic,
+            a.enters_tapped,
             np.zeros(MAX_SOURCES, dtype=np.int32),
             np.zeros(MAX_SOURCES, dtype=np.int32),
             np.zeros(32, dtype=np.int32),
