@@ -5,6 +5,8 @@ Known limitations:
   Konstrari Improviser's ability, is not modeled.
 - A land that fetches a basic or has you choose a color counts as all of its
   options, as if the best one were picked for each spell.
+- Each turn's castability is judged with the best land order for that turn, so
+  a deck full of tapped lands curves out a little too often.
 - Limits on what a land's mana may be spent on are ignored.
 - A land whose colored mana costs extra mana ("{1}, {T}: Add one mana of any
   color") counts as colorless, even when ramp could pay for it.
@@ -45,6 +47,13 @@ FETCH_PATTERN = re.compile(
     re.MULTILINE,
 )
 
+# Marks a filter among the ramp sources; a bit no color uses.
+FILTER_FLAG = 32
+
+# Turns (as bits 1 to 4) on which a land enters tapped if played then.
+TAPPED_ALWAYS = 0b11110
+TAPPED_PATTERN = re.compile(r"\benters (?:the battlefield )?tapped\b([^.\n]*)")
+
 
 class DeckArrays(NamedTuple):
     is_land: np.ndarray  # bool[n]
@@ -56,6 +65,7 @@ class DeckArrays(NamedTuple):
     pips: np.ndarray  # int32[n, MAX_PIPS] colored pips, each a mask of options
     pip_count: np.ndarray  # int8[n] number of colored pips used in `pips`
     generic: np.ndarray  # int8[n] generic portion of the cost
+    enters_tapped: np.ndarray  # int8[n] bit t set: a land that enters tapped on turn t
 
 
 def parse_mana_cost(mana_cost, fallback_cmc=0):
@@ -207,6 +217,35 @@ def _land_mask(card, text, basics):
     return mask if has_ability else _color_mask(card)
 
 
+def _tapped_turns(text):
+    """
+    The turns on which a land enters tapped, as bits 1 to 4. `text` must be
+    lowercase. A fetched land that arrives tapped counts the same way.
+
+    Conditions about the number of lands or the turn are followed. Needing a
+    basic, or 2 life, is taken as met; any other condition (a legendary
+    creature, a player at 13 life) as not met this early.
+    """
+    for match in FETCH_PATTERN.finditer(text):
+        if not _mana_spent(match.group(1)):
+            if not text.startswith(" tapped", match.end()):
+                return 0
+            # Fabled Passage untaps the basic from the fourth land on
+            return 0b01110 if "four or more lands, untap" in text else TAPPED_ALWAYS
+
+    match = TAPPED_PATTERN.search(text)
+    if not match or re.search(r"pay \d+ life\. if you don't, it enters", text):
+        return 0
+    condition = match.group(1)
+    if "two or more other lands" in condition:
+        return 0b00110
+    if "two or fewer other lands" in condition or "third turn" in condition:
+        return 0b10000
+    if re.search(r"unless you control an? (?:basic|plains|island|swamp|mountain|forest)\b", condition):
+        return 0
+    return TAPPED_ALWAYS
+
+
 def _parse_deck_to_arrays(deck_list):
     """Converts the deck from slow Python dicts to fast NumPy arrays."""
     flat_deck = []
@@ -226,6 +265,7 @@ def _parse_deck_to_arrays(deck_list):
     pips = np.zeros((n, MAX_PIPS), dtype=np.int32)
     pip_count = np.zeros(n, dtype=np.int8)
     generic = np.zeros(n, dtype=np.int8)
+    enters_tapped = np.zeros(n, dtype=np.int8)
 
     basics = 0
     for c in flat_deck:
@@ -256,6 +296,7 @@ def _parse_deck_to_arrays(deck_list):
         # Calculate produced mana bitmask
         if is_land[i]:
             mana_produced[i] = _land_mask(c, text, basics)
+            enters_tapped[i] = _tapped_turns(text)
         elif is_ramp[i] or is_filter[i]:
             if any_color or "treasure" in text:
                 mana_produced[i] = ANY_COLOR
@@ -289,6 +330,7 @@ def _parse_deck_to_arrays(deck_list):
         pips,
         pip_count,
         generic,
+        enters_tapped,
     )
 
 
@@ -305,9 +347,11 @@ def _fill_cover(src_masks, n_src, cover):
 
 
 @njit(cache=True)
-def _can_pay(card, pips, pip_count, generic, n_src, cover):
+def _can_pay(card, pips, pip_count, generic, n_src, cover, paid):
     """
-    True if the card's cost can be paid by n_src distinct mana sources.
+    True if the card's cost can be paid by n_src distinct mana sources, with
+    one part already paid: pip number `paid`, one generic mana if `paid` is
+    the number of pips, or nothing if it is -1.
 
     Every pip needs its own source. The colored pips must be matched to
     distinct sources that can make one of their colors; by Hall's theorem that
@@ -316,9 +360,11 @@ def _can_pay(card, pips, pip_count, generic, n_src, cover):
     of the remaining sources.
     """
     k = pip_count[card]
-    if k + generic[card] > n_src:
+    if k + generic[card] - (paid >= 0) > n_src:
         return False
     for subset in range(1, 1 << k):
+        if 0 <= paid < k and subset & (1 << paid):
+            continue
         union = 0
         size = 0
         for p in range(k):
@@ -331,75 +377,94 @@ def _can_pay(card, pips, pip_count, generic, n_src, cover):
 
 
 @njit(cache=True)
-def _collect_sources(
+def _can_cast(
+    card,
     deck_indices,
     start,
     seen,
     turn,
     is_land,
-    is_ramp,
-    is_filter,
-    costs,
     mana_produced,
     pips,
     pip_count,
     generic,
+    enters_tapped,
+    ramp_masks,
+    n_ramp,
+    n_extra,
     src_masks,
-    land_masks,
     cover,
 ):
     """
-    Fills src_masks with the mana sources available on `turn`, where `seen`
-    cards (from deck_indices[start]) have been drawn. Returns (mask count,
-    usable source count). All drawn land masks are retained for Hall's color
-    matching, so the player can choose the best subset to play; usable lands
-    are capped at `turn` (one land drop per turn, on the play).
+    True if `card` can be paid for on `turn`, when `seen` cards (from
+    deck_indices[start]) have been drawn, on the play.
 
-    Ramp must be in hand on the previous turn and individually payable from
-    that turn's land colors. Ramp cards share a scalar mana budget capped at
-    `turn - 1`, spent greedily in deck order. This approximates deployment on
-    the previous turn without modeling earlier ramp chains or reserving
-    specific colors across ramp payments. Casting ramp is not charged against
-    the current turn's mana.
-
-    Filters are deployed the same way but add only a color option, not a
-    source: their mask joins Hall's matching while the usable count stays the
-    same, since activating one spends a source to make one mana of its colors.
+    One land is played each turn, so the lands in use are up to `turn - 1` of
+    those drawn by the previous turn, tapped or not, plus one played now,
+    which helps only if it enters untapped. Cards are drawn one at a time, so
+    any such choice can be played in order. Every choice of the land played
+    now is tried. `ramp_masks` holds n_ramp further sources, which add n_extra
+    mana (filters, marked with FILTER_FLAG, add a color but no mana). The land
+    played now may also be spent through a filter.
     """
-    n = 0
+    for now in range(start - 1, start + seen):
+        played = -1  # The first pass plays no land this turn
+        if now >= start:
+            played = deck_indices[now]
+            if not is_land[played] or enters_tapped[played] & (1 << turn):
+                continue
+
+        n_lands = 0
+        for j in range(start, start + seen - 1):
+            idx = deck_indices[j]
+            if j != now and is_land[idx] and n_lands < MAX_SOURCES:
+                src_masks[n_lands] = mana_produced[idx]
+                n_lands += 1
+        usable = min(n_lands, turn - 1) + n_extra
+
+        for through in range(-1, n_ramp):  # -1: not through a filter
+            if through >= 0 and (
+                played < 0 or not ramp_masks[through] & FILTER_FLAG
+            ):
+                continue
+            n = n_lands
+            for i in range(n_ramp):
+                if i != through and n < MAX_SOURCES:
+                    src_masks[n] = ramp_masks[i]
+                    n += 1
+            _fill_cover(src_masks, n, cover)
+
+            if played < 0:
+                if _can_pay(card, pips, pip_count, generic, usable, cover, -1):
+                    return True
+                continue
+            mask = mana_produced[played] if through < 0 else ramp_masks[through]
+            k = pip_count[card]
+            for p in range(k):
+                if pips[card, p] & mask and _can_pay(
+                    card, pips, pip_count, generic, usable, cover, p
+                ):
+                    return True
+            if generic[card] > 0 and _can_pay(
+                card, pips, pip_count, generic, usable, cover, k
+            ):
+                return True
+    return False
+
+
+@njit(cache=True)
+def _usable_lands(deck_indices, start, seen, turn, is_land, enters_tapped):
+    """The most lands that can make mana on `turn` (see _can_cast)."""
+    early = 0
+    for j in range(start, start + seen - 1):
+        early += is_land[deck_indices[j]]
+    best = min(early, turn - 1)
     for j in range(start, start + seen):
         idx = deck_indices[j]
-        if is_land[idx] and n < MAX_SOURCES:
-            src_masks[n] = mana_produced[idx]
-            n += 1
-
-    usable = min(n, turn)
-    if turn < 2:
-        return n, usable
-
-    prev_seen = seen - 1
-    n_prev = 0
-    for j in range(start, start + prev_seen):
-        idx = deck_indices[j]
-        if is_land[idx] and n_prev < MAX_SOURCES:
-            land_masks[n_prev] = mana_produced[idx]
-            n_prev += 1
-
-    remaining = min(n_prev, turn - 1)
-    has_cover = False
-    for j in range(start, start + prev_seen):
-        idx = deck_indices[j]
-        if (is_ramp[idx] or is_filter[idx]) and costs[idx] < turn and n < MAX_SOURCES:
-            if not has_cover:
-                _fill_cover(land_masks, n_prev, cover)
-                has_cover = True
-            if _can_pay(idx, pips, pip_count, generic, remaining, cover):
-                src_masks[n] = mana_produced[idx]
-                n += 1
-                if is_ramp[idx]:
-                    usable += 1
-                remaining -= costs[idx]
-    return n, usable
+        if is_land[idx] and not enters_tapped[idx] & (1 << turn):
+            others = early - (j < start + seen - 1)
+            best = max(best, min(others, turn - 1) + 1)
+    return best
 
 
 @njit(cache=True)
@@ -416,14 +481,26 @@ def _castable_on_turn(
     pips,
     pip_count,
     generic,
+    enters_tapped,
     src_masks,
-    land_masks,
+    ramp_masks,
     cover,
 ):
     """
     Returns (has_drop, castable): whether a non-land card with mana value
     `turn` is in hand, and whether at least one such card can be cast on
     `turn` from the mana sources available then.
+
+    Ramp must be in hand on the previous turn and individually payable from
+    that turn's lands. Ramp cards share a scalar mana budget, the lands usable
+    on that turn, spent greedily in deck order. This approximates deployment
+    on the previous turn without modeling earlier ramp chains or reserving
+    specific colors or land drops across ramp payments. Casting ramp is not
+    charged against the current turn's mana.
+
+    Filters are deployed the same way but add only a color option, not a
+    source: their mask joins Hall's matching while the usable count stays the
+    same, since activating one spends a source to make one mana of its colors.
     """
     has_drop = False
     for j in range(start, start + seen):
@@ -434,31 +511,69 @@ def _castable_on_turn(
     if not has_drop:
         return False, False
 
-    n_masks, n_src = _collect_sources(
-        deck_indices,
-        start,
-        seen,
-        turn,
-        is_land,
-        is_ramp,
-        is_filter,
-        costs,
-        mana_produced,
-        pips,
-        pip_count,
-        generic,
-        src_masks,
-        land_masks,
-        cover,
-    )
-    if n_src < turn:
-        return True, False
+    n_ramp = 0
+    n_extra = 0
+    remaining = -1
+    if turn >= 2:
+        for j in range(start, start + seen - 1):
+            idx = deck_indices[j]
+            if not (is_ramp[idx] or is_filter[idx]) or costs[idx] >= turn:
+                continue
+            if remaining < 0:
+                remaining = _usable_lands(
+                    deck_indices, start, seen - 1, turn - 1, is_land, enters_tapped
+                )
+            if (
+                n_ramp < MAX_SOURCES
+                and costs[idx] <= remaining
+                and _can_cast(
+                    idx,
+                    deck_indices,
+                    start,
+                    seen - 1,
+                    turn - 1,
+                    is_land,
+                    mana_produced,
+                    pips,
+                    pip_count,
+                    generic,
+                    enters_tapped,
+                    ramp_masks,
+                    0,
+                    0,
+                    src_masks,
+                    cover,
+                )
+            ):
+                ramp_masks[n_ramp] = mana_produced[idx]
+                if is_ramp[idx]:
+                    n_extra += 1
+                else:
+                    ramp_masks[n_ramp] |= FILTER_FLAG
+                n_ramp += 1
+                remaining -= costs[idx]
 
-    _fill_cover(src_masks, n_masks, cover)
     for j in range(start, start + seen):
         idx = deck_indices[j]
         if not is_land[idx] and costs[idx] == turn:
-            if _can_pay(idx, pips, pip_count, generic, n_src, cover):
+            if _can_cast(
+                idx,
+                deck_indices,
+                start,
+                seen,
+                turn,
+                is_land,
+                mana_produced,
+                pips,
+                pip_count,
+                generic,
+                enters_tapped,
+                ramp_masks,
+                n_ramp,
+                n_extra,
+                src_masks,
+                cover,
+            ):
                 return True, True
     return True, False
 
@@ -474,6 +589,7 @@ def _run_fast_monte_carlo(
     pips,
     pip_count,
     generic,
+    enters_tapped,
     iterations,
     seed=0,
 ):
@@ -492,7 +608,8 @@ def _run_fast_monte_carlo(
 
     deck_indices = np.arange(is_land.shape[0])
     src_masks = np.zeros(MAX_SOURCES, dtype=np.int32)
-    land_masks = np.zeros(MAX_SOURCES, dtype=np.int32)
+    ramp_masks = np.zeros(MAX_SOURCES, dtype=np.int32)
+    never_tapped = np.zeros_like(enters_tapped)
     cover = np.zeros(32, dtype=np.int32)
 
     for _ in range(iterations):
@@ -546,8 +663,9 @@ def _run_fast_monte_carlo(
             pips,
             pip_count,
             generic,
+            enters_tapped,
             src_masks,
-            land_masks,
+            ramp_masks,
             cover,
         )
         has_3_drop, c3 = _castable_on_turn(
@@ -563,8 +681,9 @@ def _run_fast_monte_carlo(
             pips,
             pip_count,
             generic,
+            enters_tapped,
             src_masks,
-            land_masks,
+            ramp_masks,
             cover,
         )
         _, c4 = _castable_on_turn(
@@ -580,14 +699,35 @@ def _run_fast_monte_carlo(
             pips,
             pip_count,
             generic,
+            enters_tapped,
             src_masks,
-            land_masks,
+            ramp_masks,
             cover,
         )
 
-        # Color screw: enough lands and a 3-drop in hand, but none castable
+        # Color screw: enough lands and a 3-drop in hand, but none castable,
+        # and tapped lands aren't the reason
         if t3_lands >= 3 and has_3_drop and not c3:
-            color_screw_t3 += 1
+            _, untapped_c3 = _castable_on_turn(
+                deck_indices,
+                start_ptr,
+                kept_size + 2,
+                3,
+                is_land,
+                is_ramp,
+                is_filter,
+                costs,
+                mana_produced,
+                pips,
+                pip_count,
+                generic,
+                never_tapped,
+                src_masks,
+                ramp_masks,
+                cover,
+            )
+            if not untapped_c3:
+                color_screw_t3 += 1
 
         if c2:
             cast_t2 += 1
@@ -618,6 +758,7 @@ def _canonical_order(arrays):
     names don't change which random draws each card receives."""
     keys = [arrays.pips[:, p] for p in range(MAX_PIPS - 1, -1, -1)]
     keys += [
+        arrays.enters_tapped,
         arrays.generic,
         arrays.pip_count,
         arrays.mana_produced,
