@@ -54,3 +54,16 @@ next step is a registration on fresh pools, not a port.
   validated. That is due before the mana experiment (E3).
 - TDM and SNC were named because they had the largest gaps, so their readings
   are somewhat flattered.
+
+## Amendment 1 (2026-12-19, while the sets were running, before any reading)
+
+A look at 4.36's mana simulator found two faults that matter for rule part 3:
+
+- It ignores "enters tapped", so tapped duals look better than they are.
+- A land that fetches a basic (Evolving Wilds, SNC's five family lands such as
+  Maestros Theater) counts as making no colored mana, so decks that use them
+  look worse than they are. SNC is the set this touches most.
+
+The rule stays as written. The castability part is marked provisional in the
+results: if it alone decides a set, that is not a finding until the simulator
+is fixed.
