@@ -1,0 +1,237 @@
+# experiments/2026-12-18-pool-size-reread/PROTOCOL.md: 2A (run 50217460472) and
+# 2B (run 50225092772) re-run on their own pools with the missing-spell charge
+# on each pool's own size (same_pool.py --charge pool), checked against the
+# original outputs (R0), then read by the registered reports. Runs on a push
+# that changes this file on exp/pool-size-reread.
+name: Pool-size re-read (2A, 2B)
+
+on:
+  push:
+    branches: [exp/pool-size-reread]
+    paths: [.github/workflows/pool-size-reread.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: bb9b8bf82cdff58ec449825e0feec1068041958b
+  PREP_RUN: "47858854299"
+  SAMEPOOL_RUN: "50217460472"
+  V2_RUN: "50225092772"
+  E: experiments/2026-12-17-same-pool
+  V: experiments/2026-12-17-deck-score-v2
+  M: experiments/2026-12-17-measurement
+  Q: experiments/2026-12-18-pool-size-reread
+  K2_LIMIT: "200"
+  GUARD_POOLS: "500"
+  SETS: '["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK", "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]'
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - run: |
+          poetry run python -m pytest -q $Q/tests
+          poetry run python -m pytest -q $E/tests
+          poetry run python -m pytest -q $V/tests
+
+  same-pool:
+    name: 2A ${{ matrix.set }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: sp-full-${{ matrix.set }}
+          path: old
+          run-id: ${{ env.SAMEPOOL_RUN }}
+          github-token: ${{ github.token }}
+      - name: Build and grade (seed 0), and build again under seed 1 (K2), charging by each pool's size
+        run: |
+          R=$GITHUB_WORKSPACE
+          F=$R/$M/frozen
+          cd $E
+          PYTHONHASHSEED=0 poetry run python same_pool.py --src $R/app-copy --pools $R/old/pools/pools-$SET.json.gz \
+            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --charge pool \
+            --out $R/sp/sp-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          PYTHONHASHSEED=1 poetry run python same_pool.py --src $R/app-copy --pools $R/old/pools/pools-$SET.json.gz \
+            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --charge pool --limit $K2_LIMIT \
+            --decks-only --out $R/sp/k2-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: R0, against the original run
+        run: |
+          poetry run python $Q/reread_check.py --old old/sp --new sp --sets $SET | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reread-2a-${{ matrix.set }}
+          path: sp/
+
+  deck-score:
+    name: 2B ${{ matrix.set }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: base-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-fit
+          path: fit
+          run-id: ${{ env.V2_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-${{ matrix.set }}
+          path: old
+          run-id: ${{ env.V2_RUN }}
+          github-token: ${{ github.token }}
+      - name: Build and grade V0-V5, charging by each pool's size
+        run: |
+          R=$GITHUB_WORKSPACE
+          F=$R/fit
+          cd $E
+          for L in V0 V1 V2 V3 V4 V5; do
+            if [ $L = V0 ]; then X="--guard-spec $F/V0.json"; else X="--scorer $F/$L.json"; fi
+            PYTHONHASHSEED=0 poetry run python same_pool.py --src $R/base-copy --pools $R/old/pools/pools-$SET.json.gz \
+              --prep $R/prep --judges $F/eval/C.json $F/eval/C+.json $F/eval/D.json --set $SET --label $L \
+              --guard $GUARD_POOLS --charge pool $X --out $R/sp/sp-$L-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - name: R0, against the original run
+        run: |
+          poetry run python $Q/reread_check.py --old old/sp --new sp --sets $SET --labels V0 V1 V2 V3 V4 V5 \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reread-2b-${{ matrix.set }}
+          path: sp/
+
+  report-2a:
+    needs: same-pool
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: reread-2a-*
+          path: results
+      - name: Checks, readings, rules (all pools), then pools of 42+ cards
+        run: |
+          mkdir -p out
+          status=0
+          sets=$(echo "$SETS" | jq -r '.[]')
+          python $E/same_pool_report.py --results results --stage full --sets $sets \
+            --cplus $M/frozen/C+.json --json out/full.json > out/full.md || status=$?
+          cat out/full.md >> "$GITHUB_STEP_SUMMARY"
+          python $E/same_pool_report.py --results results --stage full --sets $sets --min-pool 42 \
+            --cplus $M/frozen/C+.json --json out/pool42.json > out/pool42.md || status=$?
+          cat out/pool42.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: reread-2a-report
+          path: out/
+
+  report-2b:
+    needs: deck-score
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          name: v2-fit
+          path: fit
+          run-id: ${{ env.V2_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: reread-2b-[A-Z]*
+          path: results
+      - name: Checks, readings, rules (all pools), then pools of 42+ cards
+        run: |
+          mkdir -p out
+          status=0
+          sets=$(echo "$SETS" | jq -r '.[]')
+          python $V/v2_report.py --results results --fit fit --sets $sets \
+            --json out/full.json > out/full.md || status=$?
+          cat out/full.md >> "$GITHUB_STEP_SUMMARY"
+          python $V/v2_report.py --results results --fit fit --sets $sets --min-pool 42 \
+            --json out/pool42.json > out/pool42.md || status=$?
+          cat out/pool42.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: reread-2b-report
+          path: out/

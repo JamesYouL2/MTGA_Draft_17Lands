@@ -29,6 +29,16 @@ for p in (MEAS, os.path.join(HERE, "..", "2026-11-22-deck-value", "judge2"),
 
 BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}
 V_BASE, V_POINT = 75.0, 0.05048  # deck_scorer.BASE_SCORE, WIN_LOG_ODDS_PER_POINT (4.36)
+# How the graders (and a candidate score's score column) charge for missing
+# spells: "full" against a full pool (meas_features.POOL_SIZE, the fit's), or
+# "pool" against the pool's own size, as Suggest Deck does
+# (experiments/2026-12-18-pool-size-reread). Set by --charge.
+CHARGE = "full"
+
+
+def charge_size(pool_n):
+    """The pool size a Grader charges missing spells against, or None for the full pool."""
+    return pool_n if CHARGE == "pool" else None
 DECK_SIZE = 40
 MIN_SPELLS = 15  # Suggest Deck's minimum
 POWER_UP = "Optimized: Power Up"
@@ -117,7 +127,7 @@ class Builder:
 
         self.db.clear_deck_cache()
         self.built.clear()
-        self.half, self.grader = half, Grader(half)
+        self.half, self.grader = half, Grader(half, charge_size(len(pool_cards)))
         decks = self.db.suggest_deck(pool_cards, half.b.metrics, None, "PremierDraft",
                                      progress_callback=callback)
         return list(decks.items()), variants
@@ -144,14 +154,14 @@ def sideboard(half, pool, deck):
 class Grader:
     """Deck facts for {name: copies} on one half, under a given coloring."""
 
-    def __init__(self, half):
+    def __init__(self, half, pool_size=None):
         from judge2 import terms
         from judge3 import land_facts, spell_facts, split
         from meas_features import POOL_SIZE
 
         self.h, self.terms = half, terms
         self.land_facts, self.spell_facts, self.split = land_facts, spell_facts, split
-        self.pool_size = POOL_SIZE
+        self.pool_size = POOL_SIZE if pool_size is None else pool_size
         self.memo = {}
 
     def deck(self, cards):
@@ -219,7 +229,7 @@ def guard_decks(rec, own, builder, names, add, guard_scorer):
     castable = lambda c, cols: own.f.is_castable(c, cols, strict=True)
     made = guard.changes(deck, sideboard(own, names, deck), colors, own.b.gihwr,
                          own.f.get_functional_cmc, castable, basic)
-    builder.grader = Grader(own)
+    builder.grader = Grader(own, charge_size(sum(names.values())))
     base = builder.rating(guard_scorer, deck, *built)
     out, v = {}, {}
     for change, cards in made.items():
@@ -299,7 +309,7 @@ def build_pool(p, own, builder, judges_sel, guard_scorer=None):
     roles["human+P"] = add(hp, card_dicts=hp, human=True)
 
     # Selection by C and C+ on the builder's half, colors by the rule.
-    sel = Grader(own)
+    sel = Grader(own, charge_size(sum(names.values())))
     for name, pick_from in (("", gen), ("/shown", shown_idx)):
         facts = []
         for i in pick_from:
@@ -326,7 +336,7 @@ def build_pool(p, own, builder, judges_sel, guard_scorer=None):
 
 def grade_pool(rec, other, builder, p):
     """Facts on the grading half under the three colorings, per deck."""
-    g = Grader(other)
+    g = Grader(other, charge_size(sum(rec["pool"].values())))
     for d in rec["decks"]:
         cards = d["card_dicts"]
         rc, rs = rule_colors(builder, cards)
@@ -391,8 +401,12 @@ def main(argv=None):
     ap.add_argument("--scorer", help="A candidate deck score (2B) that Suggest Deck ranks its builds by")
     ap.add_argument("--guard", type=int, default=0, help="E3 on the first N main pools")
     ap.add_argument("--guard-spec", help="The score E3 rates changes by (default: --scorer)")
+    ap.add_argument("--charge", choices=["full", "pool"], default="full",
+                    help="Charge missing spells against a full pool (as fit) or the pool's own size")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
+    global CHARGE
+    CHARGE = args.charge
 
     sys.path.insert(0, os.path.abspath(args.src))
     from frozen import Judge
@@ -444,6 +458,7 @@ def main(argv=None):
     seconds = time.time() - start
 
     out = {"set": args.set, "label": args.label, "promote_gap": args.promote_gap, "scorer": args.scorer,
+           "charge": CHARGE,
            "guard_spec": guard_spec if args.guard else None, "seconds": round(seconds, 1), "decks_only": args.decks_only,
            "pythonhashseed": os.environ.get("PYTHONHASHSEED"), "pool_counts": pools["counts"],
            "sampled": dict(Counter(p["kind"] for p in plist)),

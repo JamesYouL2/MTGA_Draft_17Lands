@@ -74,6 +74,12 @@ def load(results):
     return sets, k2
 
 
+def keep_min_pool(sets, k2sets, min_pool):
+    """Keep only records whose pool has at least min_pool cards (in place)."""
+    for d in list(sets.values()) + list(k2sets.values()):
+        d["records"] = [r for r in d["records"] if sum(r["pool"].values()) >= min_pool]
+
+
 def cards_hash(d):
     """A short key for a deck's cards (a slim record keeps it in place of them)."""
     import hashlib
@@ -547,17 +553,21 @@ def main(argv=None):
     ap.add_argument("--sets", nargs="+", required=True, help="The sets this stage expects")
     ap.add_argument("--cplus", required=True, help="frozen/C+.json, for R7 and K5")
     ap.add_argument("--json", required=True)
+    ap.add_argument("--min-pool", type=int, default=0,
+                    help="After K0, keep only pools of at least this many cards (a sensitivity reading)")
     args = ap.parse_args(argv)
 
     with open(args.cplus, encoding="utf-8") as f:
         cplus = json.load(f)
     sets, k2sets = load(args.results)
     data = Data(sets, cplus)
-    rep = {"stage": args.stage, "sets": sorted(sets), "headline sets": data.headline}
+    rep = {"stage": args.stage, "sets": sorted(sets), "headline sets": data.headline,
+           "charge": sorted({d.get("charge", "full") for d in sets.values()}), "min pool": args.min_pool}
     P = print
     P(f"# Same-pool decks: {args.stage} run\n")
     if args.stage != "full":
         P(f"**{args.stage.capitalize()} run: the protocol's rules are not applied, and no number here is a result.**\n")
+    P(f"Missing spells charged against: {', '.join('each pool' if c == 'pool' else '45 cards' for c in rep['charge'])}.\n")
 
     fails = k0(data, args.sets)
     rep["K0"] = {"pass": not fails, "failures": fails[:200], "failure count": len(fails)}
@@ -571,6 +581,12 @@ def main(argv=None):
         raise SystemExit(1)
     P("Passed: every set, every required deck, builder decks of 40 cards, every judge read every deck, "
       "every deck from its pool, at most 5% of a set's pools left out.\n")
+    if args.min_pool:
+        keep_min_pool(sets, k2sets, args.min_pool)
+        data = Data(sets, cplus)
+        rep["headline sets"] = data.headline
+        P(f"**Sensitivity reading:** from here on, only pools of {args.min_pool} cards or more (basics not "
+          f"counted): {sum(len(d['records']) for d in sets.values())} pools.\n")
 
     rep["K1"] = k1(data)
     P("## K1, pools\n")

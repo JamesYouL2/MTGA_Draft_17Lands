@@ -207,6 +207,23 @@ def test_a_scorer_reranks_the_same_builds(built):
                     assert math.isclose(d["rating"], rec["decks"][j]["rating"], abs_tol=1e-3)
 
 
+def test_with_the_pool_charge_the_scorer_gives_score_builds_own_ratings(built):
+    rec = built[0]
+    same_pool.CHARGE = "pool"
+    try:
+        out = rebuild(built, score_spec(same_pool.V_POINT))
+    finally:
+        same_pool.CHARGE = "full"
+    ratings = {json.dumps(rec["decks"][i]["cards"], sort_keys=True): rec["decks"][i]["rating"]
+               for i in rec["generated"]}
+    short = 0
+    for i in out["generated"]:
+        d = out["decks"][i]
+        assert math.isclose(d["rating"], ratings[json.dumps(d["cards"], sort_keys=True)], abs_tol=1e-3)
+        short += sum(k for n, k in d["cards"].items() if n not in same_pool.BASICS) < 22
+    assert short  # the test pool (38 cards) has builds the full-pool charge would charge
+
+
 def test_guard_decks_are_40_cards_rated_and_graded(built):
     rec, half, builder, judges, p = built
     out = rebuild(built, guard=score_spec(same_pool.V_POINT))
@@ -354,3 +371,12 @@ def test_block_split_adds_up_to_the_cplus_reading_for_small_changes():
     blocks = rep.block_split(data, "first", "human")
     total = sum(blocks[b][0] for b in rep.BLOCKS)
     assert math.isclose(total, data.reading("first", "human", "C+")[0], rel_tol=0.02, abs_tol=1e-4)
+
+
+def test_keep_min_pool_drops_short_pools_from_both_runs():
+    short, full = fake_record(0, {"first": 50.0}), fake_record(1, {"first": 50.0})
+    short["pool"], full["pool"] = {"A": 37, "B": 1}, {"A": 41, "B": 1}
+    sets, k2 = {"MKM": {"records": [short, full]}}, {"MKM": {"records": [dict(short)]}}
+    rep.keep_min_pool(sets, k2, 42)
+    assert [r["id"] for r in sets["MKM"]["records"]] == ["d1:0"]
+    assert k2["MKM"]["records"] == []

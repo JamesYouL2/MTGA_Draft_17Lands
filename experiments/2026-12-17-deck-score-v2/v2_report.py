@@ -46,7 +46,8 @@ def slim(r):
         guard[change] = len(decks) - 1
     return {"id": r["id"], "kind": r["kind"], "in_training": r["in_training"], "roles": {"first": 0},
             "decks": decks, "guard": guard, "guard_v": r.get("guard_v") or {},
-            "gen": sorted(cards_hash(r["decks"][i]) for i in r["generated"])}
+            "gen": sorted(cards_hash(r["decks"][i]) for i in r["generated"]),
+            "pool_n": sum(r["pool"].values())}
 
 
 def load(results, cplus):
@@ -163,6 +164,8 @@ def main(argv=None):
     ap.add_argument("--fit", required=True, help="v2_fit.py's output folder")
     ap.add_argument("--sets", nargs="+", required=True)
     ap.add_argument("--json", required=True)
+    ap.add_argument("--min-pool", type=int, default=0,
+                    help="After P0, keep only pools of at least this many cards (a sensitivity reading)")
     args = ap.parse_args(argv)
     with open(os.path.join(args.fit, "fit.json"), encoding="utf-8") as f:
         fit = json.load(f)
@@ -185,6 +188,15 @@ def main(argv=None):
     P("Passed: every V has every set and passes K0; V0 is the unchanged app and V1-V5 rank by their "
       "score; all Vs have the same pools and build the same decks in every pool; the fit has every V; "
       "the development and evaluation halves differ.\n")
+    rep["charge"] = sorted({d.get("charge", "full") for sets in runs.values() for d in sets.values()})
+    P(f"Missing spells charged against: {', '.join('each pool' if c == 'pool' else '45 cards' for c in rep['charge'])}.\n")
+    rep["min pool"] = args.min_pool
+    if args.min_pool:
+        for sets in runs.values():
+            for d in sets.values():
+                d["records"] = [r for r in d["records"] if r["pool_n"] >= args.min_pool]
+        P(f"**Sensitivity reading:** from here on, only pools of {args.min_pool} cards or more (basics not "
+          f"counted): {sum(len(d['records']) for d in runs['V0'].values())} pools.\n")
 
     data = Data(runs["V0"], cplus)
     headline = data.headline
