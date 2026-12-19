@@ -67,3 +67,16 @@ A look at 4.36's mana simulator found two faults that matter for rule part 3:
 The rule stays as written. The castability part is marked provisional in the
 results: if it alone decides a set, that is not a finding until the simulator
 is fixed.
+
+## Amendment 2 (2026-12-19, before reading the rerun)
+
+The castability part is rerun on the same decks with the same limits, using
+the fixed simulator (fork branch `fix/simulator-tapped-lands`, 5d45c3f): fetched
+basics, "choose a color" lands and paid-for colors are read correctly, and
+tapped lands are counted. The win-rate parts don't use the simulator and must
+come out unchanged.
+
+This reading decides rule part 3 and replaces the provisional one. Color screw
+no longer includes spells held up only by a tapped land; those still lower
+castability. TDM and SNC are also run with the land colors fix alone, to show
+which fix moved what; that run decides nothing.
