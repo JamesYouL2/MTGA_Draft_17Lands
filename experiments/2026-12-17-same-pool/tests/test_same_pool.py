@@ -185,9 +185,9 @@ def rebuild(built, scorer=None, guard=None):
 def test_a_scorer_reranks_the_same_builds(built):
     rec, half, builder = built[:3]
     gen = lambda r: sorted(json.dumps(r["decks"][i]["cards"], sort_keys=True) for i in r["generated"])
-    g = same_pool.Grader(half)
+    g = same_pool.Grader(half, sum(rec["pool"].values()))
 
-    def score(d):  # the deck score on the builder's half, a full pool, the builder's colors
+    def score(d):  # the deck score on the builder's half, the pool's own size, the builder's colors
         cards = half.f.deck(d["cards"])
         return g.facts(d["cards"], *same_pool.built_colors(builder, cards, *d["built"]))["score"]
 
@@ -198,22 +198,12 @@ def test_a_scorer_reranks_the_same_builds(built):
             d = out["decks"][i]
             want = 75 + (1 if beta > 0 else -1) * score(d)
             assert math.isclose(d["rating"], want, abs_tol=1e-3)
-        # Where no spell is missing the deck score through the scorer is score_build's.
-        if beta > 0:
-            for i in out["generated"]:
-                d = out["decks"][i]
-                j = next(k for k in rec["generated"] if rec["decks"][k]["cards"] == d["cards"])
-                if sum(k for n, k in d["cards"].items() if n not in same_pool.BASICS) >= 22:
-                    assert math.isclose(d["rating"], rec["decks"][j]["rating"], abs_tol=1e-3)
 
 
 def test_with_the_pool_charge_the_scorer_gives_score_builds_own_ratings(built):
     rec = built[0]
-    same_pool.CHARGE = "pool"
-    try:
-        out = rebuild(built, score_spec(same_pool.V_POINT))
-    finally:
-        same_pool.CHARGE = "full"
+    assert same_pool.CHARGE == "pool"  # the default
+    out = rebuild(built, score_spec(same_pool.V_POINT))
     ratings = {json.dumps(rec["decks"][i]["cards"], sort_keys=True): rec["decks"][i]["rating"]
                for i in rec["generated"]}
     short = 0
@@ -276,7 +266,7 @@ def test_grading_uses_the_deck_score_rebuilt_from_cards(built):
     from simulate import win_rate
 
     d = rec["decks"][rec["roles"]["first"]]
-    g = same_pool.Grader(half)
+    g = same_pool.Grader(half, sum(rec["pool"].values()))
     s = g.score(half.f.deck(d["cards"]), *d["rule_colors"])
     assert math.isclose(d["facts"]["score"], s - 75.0)
     assert math.isclose(d["win"]["rule"]["deck score"], win_rate(s, half.f.scorer), abs_tol=1e-4)
@@ -380,3 +370,22 @@ def test_keep_min_pool_drops_short_pools_from_both_runs():
     rep.keep_min_pool(sets, k2, 42)
     assert [r["id"] for r in sets["MKM"]["records"]] == ["d1:0"]
     assert k2["MKM"]["records"] == []
+
+
+def test_outputs_with_different_charges_are_refused(tmp_path):
+    for code, charge in (("AAA", {}), ("BBB", {"charge": "pool"})):
+        with gzip.open(tmp_path / f"sp-{code}.json.gz", "wt") as f:
+            json.dump({"set": code, "records": [], "sampled": {"main": 0}, "left_out": [], "decks_only": False,
+                       **charge}, f)
+    with pytest.raises(SystemExit, match="mix"):
+        rep.load(str(tmp_path))
+    with pytest.raises(SystemExit, match="mix"):
+        rep.load_slim(str(tmp_path), lambda r: r)
+
+
+@pytest.mark.parametrize("spells, pool_n, charge, want", [
+    (21, 45, "pool", True), (22, 45, "pool", False), (20, 39, "pool", False), (19, 39, "pool", True),
+    (21, 39, "full", True)])
+def test_charged_uses_the_scorers_own_threshold(spells, pool_n, charge, want):
+    facts = {f"cmc{i}": 0 for i in range(1, 7)} | {"cmc2": spells}
+    assert rep.charged({"facts": facts}, pool_n, charge) is want

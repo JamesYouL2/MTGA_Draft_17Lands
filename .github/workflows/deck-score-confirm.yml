@@ -122,7 +122,7 @@ jobs:
           for L in V0 V2 V3; do
             if [ $L = V0 ]; then X="--guard-spec $F/V0.json"; else X="--scorer $F/$L.json"; fi
             PYTHONHASHSEED=0 poetry run python same_pool.py --src $R/base-copy --pools $R/pools/pools-$SET.json.gz \
-              --prep $R/prep --judges $F/eval/C.json $F/eval/C+.json $F/eval/D.json --set $SET --label $L \
+              --prep $R/prep --judges $F/eval/C.json $F/eval/C+.json $F/eval/D.json --set $SET --charge full --label $L \
               --guard $GUARD_POOLS $X --out $R/sp/sp-$L-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/upload-artifact@v4

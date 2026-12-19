@@ -244,6 +244,11 @@ def main(argv=None):
         e = rep["heads"][head]
         print(f"| {head} | " + " | ".join("yes" if e["rules"][c] else "no" for c in cols)
               + f" | {'**yes**' if e['passes'] else 'no'} |")
+    old = {h: all(z(rep["heads"][h]["readings"][j]) >= -2 for j in RULE_JUDGES) and rep["heads"][h]["rules"][
+        "2. rank regret"] for h in CANDIDATES}
+    rep["OFFCOLOR2 rule"] = old
+    print("\nOFFCOLOR2's rule, for comparison (Amendment 1; decides nothing): "
+          + ", ".join(f"{h} {'passes' if ok else 'fails'}" for h, ok in old.items()) + ".")
     worse = {h: rep["heads"][h]["worse sets"] for h in CANDIDATES if rep["heads"][h]["worse sets"]}
     print(f"\nSets worse on both rule judges: {worse or 'none'}.\n")
     if args.smoke:

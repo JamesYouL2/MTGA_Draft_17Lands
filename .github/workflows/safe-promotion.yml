@@ -108,7 +108,7 @@ jobs:
             [ $L = head ] && SRC=$R/head-copy
             [ $L = gap3 ] && EXTRA="--promote-gap 3"
             PYTHONHASHSEED=0 poetry run python same_pool.py --src $SRC --pools $R/pools/pools-$SET.json.gz \
-              --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --label $L $EXTRA \
+              --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --charge full --label $L $EXTRA \
               --out $R/sp/sp-$L-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/upload-artifact@v4

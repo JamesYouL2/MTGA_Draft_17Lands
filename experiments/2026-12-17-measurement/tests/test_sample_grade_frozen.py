@@ -56,6 +56,22 @@ def test_full_deck_is_rebuilt_with_all_40_cards(prep):
     assert g.counts["MKM"] == {"deck of 39 cards": 1}
 
 
+@pytest.mark.parametrize("order", [(0, 1, 2), (2, 1, 0), (1, 2, 0)])
+def test_the_same_cards_are_graded_alike_in_any_order(prep, order):
+    """The same 40 cards, rated 65 in a 42-card pool (charged for missing spells) and 75 in a 39-card one."""
+    from features import App
+
+    basics = {"Plains": ("W", 9), "Island": ("U", 8)}
+    recs = [full_record(SPELLS, basics) for _ in range(3)]
+    for r, size, rating in zip(recs, (39, 42, 42), (74.82, 64.82, 70.0)):
+        r["sim"]["pool_size"], r["sim"]["full"]["entry"]["rating"] = size, rating
+    alone = [grade.Grader(prep, App).facts("MKM", r) for r in recs]
+    g = grade.Grader(prep, App)
+    together = {i: g.facts("MKM", recs[i]) for i in order}
+    assert [together[i] for i in range(3)] == alone
+    assert [round(f["score"] + 75, 2) for f, _ in alone] == [74.82, 64.82, 70.0]
+
+
 def test_spells_only_record_has_no_land_facts(prep):
     from features import App
 

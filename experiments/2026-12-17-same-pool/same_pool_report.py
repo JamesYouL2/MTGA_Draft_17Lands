@@ -71,7 +71,25 @@ def load(results):
         with gzip.open(path, "rt", encoding="utf-8") as f:
             d = json.load(f)
         k2[d["set"]] = d
+    one_charge({charge_of(d) for d in list(sets.values()) + list(k2.values())})
     return sets, k2
+
+
+def charge_of(d):
+    """How an output charged missing spells. Outputs from before --charge used 45 cards."""
+    return d.get("charge", "full")
+
+
+def one_charge(charges):
+    """Refuse outputs graded with different missing-spell charges: they can't be compared."""
+    if len(charges) > 1:
+        raise SystemExit(f"outputs mix missing-spell charges {sorted(charges)}; regrade them alike")
+
+
+def charged(deck, pool_n, charge):
+    """Whether deck_scorer charged this deck for missing spells (deck_features)."""
+    expected = int(23 * (min(42, pool_n if charge == "pool" else 45) / 42.0))
+    return sum(deck["facts"][f"cmc{i}"] for i in range(1, 7)) < expected - 1
 
 
 def keep_min_pool(sets, k2sets, min_pool):
@@ -102,10 +120,12 @@ def prepare(d, slim, cplus=None):
 
 def load_slim(results, slim, cplus=None):
     """{label: {set: prepared output}} for every sp-*.json.gz under results."""
-    out = defaultdict(dict)
+    out, charges = defaultdict(dict), set()
     for path in sorted(glob.glob(os.path.join(results, "**", "sp-*.json.gz"), recursive=True)):
         with gzip.open(path, "rt", encoding="utf-8") as f:
             d = json.load(f)
+        charges.add(charge_of(d))
+        one_charge(charges)
         out[d.get("label", "")][d["set"]] = prepare(d, slim, cplus)
         del d
     return out
@@ -221,8 +241,7 @@ def k1(data):
             "human decks not 40": sum(n for k, n in humans.items() if k != 40),
             "builder decks charged for missing spells": sum(
                 1 for r in recs for x in r["decks"] if not x.get("human") and x["facts"]
-                and x["facts"]["cmc1"] + x["facts"]["cmc2"] + x["facts"]["cmc3"] + x["facts"]["cmc4"]
-                + x["facts"]["cmc5"] + x["facts"]["cmc6"] < 22),
+                and charged(x, sum(r["pool"].values()), charge_of(d))),
             "seconds": d["seconds"], "unmatched": d["unmatched"],
         })
     return rows

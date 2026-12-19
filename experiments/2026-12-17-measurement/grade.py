@@ -116,7 +116,11 @@ class Grader:
         if not entry:
             self.note(code, "quick build (no Suggest Deck entry): left out")
             return None
-        key = ("full", code, json.dumps(sim["cards"], sort_keys=True), tuple(entry["colors"]))
+        # The memo holds only what the cards, colors and pool size decide. The
+        # entry's rating is added per record: the same 40 cards are rated
+        # differently in pools of different sizes (the missing-spell charge).
+        colors, size = entry["colors"], sim["pool_size"]
+        key = ("full", code, json.dumps(sim["cards"], sort_keys=True), tuple(colors), size)
         if key not in self.memo:
             a, b = self.app(code, "a"), self.app(code, "b")
             names = named(sim["cards"])
@@ -126,19 +130,22 @@ class Grader:
                 self.note(code, "full deck with a card not in the data")
                 self.memo[key] = None
             else:
-                colors, size = entry["colors"], sim["pool_size"]
                 qa = a.scorer.deck_features(deck_a, colors, size, a.metrics)["card_quality"]
                 qb = b.scorer.deck_features(deck_b, colors, size, b.metrics)["card_quality"]
-                rating = entry["rating"] + b.scorer.WEIGHTS["card_quality"] * (qb - qa)
-                f, spells, lands = self._common(b, deck_b, rating - 75.0)
+                shift = b.scorer.WEIGHTS["card_quality"] * (qb - qa)
+                f, spells, lands = self._common(b, deck_b, 0.0)
                 f.update(land_facts(b, spells, lands))
                 n = sum(c["count"] for c in deck_b)
                 if n != DECK_SIZE:
                     self.note(code, f"deck of {n} cards")
-                import simulate
+                self.memo[key] = (f, shift, b.scorer)
+        if self.memo[key] is None:
+            return None
+        import simulate
 
-                self.memo[key] = (f, simulate.win_rate(rating, b.scorer))
-        return self.memo[key]
+        f, shift, scorer = self.memo[key]
+        rating = entry["rating"] + shift
+        return dict(f, score=rating - 75.0), simulate.win_rate(rating, scorer)
 
 
 def main(argv=None):

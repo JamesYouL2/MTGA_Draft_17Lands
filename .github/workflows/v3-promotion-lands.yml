@@ -106,7 +106,7 @@ jobs:
           for H in V0np V3np; do
             X=""; [ $H = V3np ] && X="--scorer $F/V3.json"
             PYTHONHASHSEED=0 poetry run python same_pool.py --src $R/head-copy --pools $R/prior/pools/pools-$SET.json.gz \
-              --prep $R/prep --judges $F/eval/C.json $F/eval/C+.json $F/eval/D.json --set $SET --label $H $X \
+              --prep $R/prep --judges $F/eval/C.json $F/eval/C+.json $F/eval/D.json --set $SET --charge full --label $H $X \
               --out $R/sp/sp-$H-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - name: Part B2, V3's changed first decks through the mana simulator

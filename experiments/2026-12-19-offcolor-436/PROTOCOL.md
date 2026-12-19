@@ -103,3 +103,22 @@ cards are descriptive and decide nothing.
 
 `heads.py`, `sim_replay.py`, `offcolor_report.py`, `tests/`,
 `.github/workflows/offcolor-436.yml`.
+
+## Amendment 1 (2026-12-19, while the simulations were running, before any reading)
+
+**A grader bug, found in review.** `grade.py` remembered a whole deck's grade
+by its cards and colors. The same 40 cards can be rated differently in pools of
+different sizes, because of the missing-spell charge, and then the first one
+graded set the grade for both. It now keeps only what the cards decide, and
+adds each entry's own rating. A test grades the same decks in several orders.
+
+- The simulations don't use the grader, so the run goes on unchanged.
+- The run's own report job uses the old grader (it checks out c818c32).
+  **Its readings are not used.** The report is run again on the same artifacts
+  by `offcolor-436-report.yml`, with the fixed grader.
+- No earlier result is affected. Only `measurement-freeze.yml`'s smoke run had
+  graded whole decks, and it compared 4.36 with itself.
+
+**One more line in the report, descriptive:** OFFCOLOR2's own rule (both rule
+judges at least −2 SE, rank regret under +2 SE) is shown beside the registered
+one. The registered rule decides.

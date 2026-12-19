@@ -32,13 +32,16 @@ V_BASE, V_POINT = 75.0, 0.05048  # deck_scorer.BASE_SCORE, WIN_LOG_ODDS_PER_POIN
 # How the graders (and a candidate score's score column) charge for missing
 # spells: "full" against a full pool (meas_features.POOL_SIZE, the fit's), or
 # "pool" against the pool's own size, as Suggest Deck does
-# (experiments/2026-12-18-pool-size-reread). Set by --charge.
-CHARGE = "full"
+# (experiments/2026-12-18-pool-size-reread). "pool" is the default; runs from
+# before 2026-12-18 used "full", and their workflows ask for it. Set by --charge.
+CHARGE = "pool"
 
 
 def charge_size(pool_n):
     """The pool size a Grader charges missing spells against, or None for the full pool."""
     return pool_n if CHARGE == "pool" else None
+
+
 DECK_SIZE = 40
 MIN_SPELLS = 15  # Suggest Deck's minimum
 POWER_UP = "Optimized: Power Up"
@@ -401,7 +404,7 @@ def main(argv=None):
     ap.add_argument("--scorer", help="A candidate deck score (2B) that Suggest Deck ranks its builds by")
     ap.add_argument("--guard", type=int, default=0, help="E3 on the first N main pools")
     ap.add_argument("--guard-spec", help="The score E3 rates changes by (default: --scorer)")
-    ap.add_argument("--charge", choices=["full", "pool"], default="full",
+    ap.add_argument("--charge", choices=["full", "pool"], default="pool",
                     help="Charge missing spells against a full pool (as fit) or the pool's own size")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)

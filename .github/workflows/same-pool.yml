@@ -112,10 +112,10 @@ jobs:
           F=$R/$M/frozen
           cd $E
           PYTHONHASHSEED=0 poetry run python same_pool.py --src $R/app-copy --pools $R/pools/pools-$SET.json.gz \
-            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --out $R/sp/sp-$SET.json.gz \
+            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --charge full --out $R/sp/sp-$SET.json.gz \
             | tee -a "$GITHUB_STEP_SUMMARY"
           PYTHONHASHSEED=1 poetry run python same_pool.py --src $R/app-copy --pools $R/pools/pools-$SET.json.gz \
-            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --limit ${{ needs.plan.outputs.k2 }} \
+            --prep $R/prep --judges $F/C.json $F/C+.json $F/D.json --set $SET --charge full --limit ${{ needs.plan.outputs.k2 }} \
             --decks-only --out $R/sp/k2-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
