@@ -1,9 +1,14 @@
 # Results: what ranking could still gain in multicolor sets (2026-12-19)
 
-**Registered verdict: no targeted multicolor ranking work for now.** TDM passes
-the rule and SNC fails it. SNC fails only on the castability part, which
-Amendment 1 made provisional, so the SNC half is open until the mana simulator
-is fixed. Full tables: `reports/residual.md`.
+**Registered verdict: a targeted multicolor experiment goes forward, with
+bestC+.** It passes every part of the rule in TDM and in SNC. The next step is
+a registration on fresh pools, not a port.
+
+The first reading said no. SNC then failed only on castability, which
+Amendment 1 had made provisional because the app's mana simulator misread
+lands. Amendment 2 registered a rerun of that part on the fixed simulator, with
+the same decks and limits, and SNC passes there for bestC+. Full tables:
+`reports/residual-fixed-sim.md` (decides), `reports/residual.md` (first reading).
 
 ## Against the top-rated deck, all pools
 
@@ -34,15 +39,20 @@ sets and 0.002 to 0.003 on the 17 headline sets.
 |---|---|---|---|---|
 | +0.25 on C and C+, 3 SEs | yes | yes | yes | yes |
 | D positive, 2 SEs | yes | yes | yes | yes |
-| turn-3 castability (limit −2) | −0.90 | +0.14 | **−2.48** | −0.19 |
-| turn-3 color screw (limit +2) | +1.11 | +0.50 | **+4.37** | **+2.22** |
-| passes | yes | yes | no | no |
+| turn-3 castability (limit −2) | −1.04 | −0.18 | −1.58 | −0.01 |
+| turn-3 color screw (limit +2) | +1.00 | +0.47 | **+3.16** | +1.77 |
+| passes | yes | **yes** | no | **yes** |
 
-The simulator gives basic-fetching lands no colored mana and ignores "enters
-tapped". The first makes SNC decks that use the family lands look worse than
-they are; the second makes tapped duals look better. The net direction for
-SNC isn't known. bestC+ misses by 0.22 points of color screw, which either
-fault could decide. bestC misses by more.
+What each simulator fix did in SNC (SEs 0.11 to 0.21):
+
+| | castability, bestC | castability, bestC+ | color screw, bestC | color screw, bestC+ |
+|---|---|---|---|---|
+| 4.36's simulator | −2.48 | −0.19 | +4.37 | +2.22 |
+| land colors read correctly | −1.21 | +0.29 | +3.16 | +1.77 |
+| and tapped lands counted (decides) | −1.58 | −0.01 | +3.16 | +1.77 |
+
+The fix that mattered is the family lands, which the old simulator gave no
+colored mana. The win-rate readings came out identical, as they should.
 
 ## What the switches are
 
@@ -59,9 +69,22 @@ SNC's keep the number of lands.
 The chosen decks have more colors (+0.4 to +0.8) and more duals (+0.5 to +0.9),
 with about the same card quality (+0.03 to +0.09).
 
+## How strong this is
+
+- **The pass is narrow.** Color screw in SNC is 0.23 under the limit (about 2
+  SEs), and it was 0.22 over before the fix. The simulator's faults were
+  written down before the first reading, and the fixes were checked against
+  rules text and a brute-force search, not against this result.
+- **bestC+ picks with the judge C+**, so its own C+ gain is flattered. C and D,
+  which it doesn't pick with, give +0.35 to +0.39 and +0.25 to +0.28.
+- **The deck score judge disagrees** by −0.39 in SNC and −0.53 in TDM. The rule
+  leaves it out because it leans toward the app's picks, but nothing here shows
+  which side is right.
+- TDM and SNC were named because they had the largest gaps, so fresh pools
+  should read somewhat lower.
+
 ## Next
 
-1. Fix the simulator (tapped lands, basic-fetching lands) in its own PR.
-2. Rerun only the castability part, on the same decks with the same limits.
-   Nothing else in the rule changes.
-3. If SNC then passes, register a fresh-pool experiment. If not, close this.
+Register a fresh-pool experiment for TDM and SNC, with bestC+ against the
+top-rated deck. By the plan's order this comes after off-color, the mana
+experiment (E3) and Auto-Optimize (E4).
