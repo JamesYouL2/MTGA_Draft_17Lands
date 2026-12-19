@@ -53,6 +53,9 @@ search favors cheap spells.
 
 ## What could follow
 
+**Done:** it passed on new decks, see
+[the rerun](../2026-12-19-mana-allocation-guarded/RESULTS.md).
+
 The same M2 search with one added condition: skip any change that lowers the 5+
 share. That needs its own registration and decks not used here. Thirteen sets
 have at least 100 unused decks with three or more colors (BLB, EOE, FDN, HOB,
