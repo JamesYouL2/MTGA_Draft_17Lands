@@ -122,3 +122,12 @@ adds each entry's own rating. A test grades the same decks in several orders.
 **One more line in the report, descriptive:** OFFCOLOR2's own rule (both rule
 judges at least −2 SE, rank regret under +2 SE) is shown beside the registered
 one. The registered rule decides.
+
+## Amendment 2 (2026-12-19, after a failed report, before any reading)
+
+The first corrected report (run 50570331673) stopped at R0 and showed no
+reading. Its download step lists only the first 100 artifacts of another run.
+Run 50518168235 has 115, so 4 of the 19 rating files arrived and no deck of
+the other 15 sets could be graded. The report now downloads them with `gh` and
+stops if a rating file or a simulation is missing. The simulations, the grader
+and the rules are unchanged.

@@ -44,18 +44,22 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install poetry==2.4.1
       - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: prep-*
-          path: prep
-          run-id: ${{ env.SIM_RUN }}
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: sim-*
-          path: results
-          run-id: ${{ env.SIM_RUN }}
-          github-token: ${{ github.token }}
+      # download-artifact lists only the first 100 artifacts of another run, and
+      # that run has 115: the first try got 4 of the 19 rating files.
+      - name: Download the ratings and simulations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$SIM_RUN" -R "$GITHUB_REPOSITORY" -p 'prep-*' -D prep
+          gh run download "$SIM_RUN" -R "$GITHUB_REPOSITORY" -p 'sim-*' -D results
+          for s in $SETS; do
+            for half in a b; do
+              [ -n "$(find prep -path "*/$s/ratings_$half.json.gz")" ] || { echo "no ratings: $s $half"; exit 1; }
+            done
+            for h in base flat flat-guard noguard gihwr-only; do
+              [ "$(find results -name "$s-$h-[0-9].json" | wc -l)" = "$PARTS" ] || { echo "missing: $s $h"; exit 1; }
+            done
+          done
       - name: Checks, readings, rules
         run: |
           mkdir -p out
