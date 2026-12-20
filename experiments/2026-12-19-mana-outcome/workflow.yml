@@ -1,0 +1,254 @@
+# experiments/2026-12-19-mana-outcome/PROTOCOL.md: do drafters' decks win less
+# the further their lands fall short of the protected land search?
+# Runs on a push that changes this file on exp/offcolor-436.
+name: Mana outcome check
+
+on:
+  push:
+    branches: [exp/offcolor-436]
+    paths: [.github/workflows/mana-outcome.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: 41df69d
+  PREP_RUN: "47858854299"
+  PYTHONHASHSEED: "0"
+  OMP_NUM_THREADS: "1"
+  N: experiments/2026-12-19-mana-outcome
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - run: poetry run python -m pytest -q $N/tests
+
+  sample:
+    name: Decks ${{ matrix.set }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {set: BLB, shards: 3}
+          - {set: DFT, shards: 5}
+          - {set: DMU, shards: 9}
+          - {set: DSK, shards: 5}
+          - {set: EOE, shards: 3}
+          - {set: FDN, shards: 3}
+          - {set: FIN, shards: 5}
+          - {set: FRA, shards: 4}
+          - {set: HOB, shards: 1}
+          - {set: KTK, shards: 3}
+          - {set: LTR, shards: 5}
+          - {set: MSH, shards: 3}
+          - {set: NEO, shards: 3}
+          - {set: OTJ, shards: 10}
+          - {set: SNC, shards: 10}
+          - {set: SOS, shards: 4}
+          - {set: TDM, shards: 7}
+          - {set: TLA, shards: 4}
+          - {set: TMT, shards: 1}
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - name: Sample the decks and their results
+        run: |
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          python $N/outcome.py sample --games games.csv.gz --set "$SET" --shards ${{ matrix.shards }} --out out \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir results && mv out/results-*.json.gz results/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: decks-${{ matrix.set }}
+          path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.set }}
+          path: results/
+
+  shortfall:
+    name: Lands ${{ matrix.set }} ${{ matrix.shard }}
+    needs: sample
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {set: BLB, shard: 0}
+          - {set: BLB, shard: 1}
+          - {set: BLB, shard: 2}
+          - {set: DFT, shard: 0}
+          - {set: DFT, shard: 1}
+          - {set: DFT, shard: 2}
+          - {set: DFT, shard: 3}
+          - {set: DFT, shard: 4}
+          - {set: DMU, shard: 0}
+          - {set: DMU, shard: 1}
+          - {set: DMU, shard: 2}
+          - {set: DMU, shard: 3}
+          - {set: DMU, shard: 4}
+          - {set: DMU, shard: 5}
+          - {set: DMU, shard: 6}
+          - {set: DMU, shard: 7}
+          - {set: DMU, shard: 8}
+          - {set: DSK, shard: 0}
+          - {set: DSK, shard: 1}
+          - {set: DSK, shard: 2}
+          - {set: DSK, shard: 3}
+          - {set: DSK, shard: 4}
+          - {set: EOE, shard: 0}
+          - {set: EOE, shard: 1}
+          - {set: EOE, shard: 2}
+          - {set: FDN, shard: 0}
+          - {set: FDN, shard: 1}
+          - {set: FDN, shard: 2}
+          - {set: FIN, shard: 0}
+          - {set: FIN, shard: 1}
+          - {set: FIN, shard: 2}
+          - {set: FIN, shard: 3}
+          - {set: FIN, shard: 4}
+          - {set: FRA, shard: 0}
+          - {set: FRA, shard: 1}
+          - {set: FRA, shard: 2}
+          - {set: FRA, shard: 3}
+          - {set: HOB, shard: 0}
+          - {set: KTK, shard: 0}
+          - {set: KTK, shard: 1}
+          - {set: KTK, shard: 2}
+          - {set: LTR, shard: 0}
+          - {set: LTR, shard: 1}
+          - {set: LTR, shard: 2}
+          - {set: LTR, shard: 3}
+          - {set: LTR, shard: 4}
+          - {set: MSH, shard: 0}
+          - {set: MSH, shard: 1}
+          - {set: MSH, shard: 2}
+          - {set: NEO, shard: 0}
+          - {set: NEO, shard: 1}
+          - {set: NEO, shard: 2}
+          - {set: OTJ, shard: 0}
+          - {set: OTJ, shard: 1}
+          - {set: OTJ, shard: 2}
+          - {set: OTJ, shard: 3}
+          - {set: OTJ, shard: 4}
+          - {set: OTJ, shard: 5}
+          - {set: OTJ, shard: 6}
+          - {set: OTJ, shard: 7}
+          - {set: OTJ, shard: 8}
+          - {set: OTJ, shard: 9}
+          - {set: SNC, shard: 0}
+          - {set: SNC, shard: 1}
+          - {set: SNC, shard: 2}
+          - {set: SNC, shard: 3}
+          - {set: SNC, shard: 4}
+          - {set: SNC, shard: 5}
+          - {set: SNC, shard: 6}
+          - {set: SNC, shard: 7}
+          - {set: SNC, shard: 8}
+          - {set: SNC, shard: 9}
+          - {set: SOS, shard: 0}
+          - {set: SOS, shard: 1}
+          - {set: SOS, shard: 2}
+          - {set: SOS, shard: 3}
+          - {set: TDM, shard: 0}
+          - {set: TDM, shard: 1}
+          - {set: TDM, shard: 2}
+          - {set: TDM, shard: 3}
+          - {set: TDM, shard: 4}
+          - {set: TDM, shard: 5}
+          - {set: TDM, shard: 6}
+          - {set: TLA, shard: 0}
+          - {set: TLA, shard: 1}
+          - {set: TLA, shard: 2}
+          - {set: TLA, shard: 3}
+          - {set: TMT, shard: 0}
+    env:
+      SET: ${{ matrix.set }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/simulator-tapped-lands
+          path: app-copy
+      - run: test "$(git -C app-copy rev-parse --short=7 HEAD)" = "$APP_SHA"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - uses: actions/download-artifact@v4
+        with:
+          name: decks-${{ matrix.set }}
+          path: decks
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - name: Search for better lands
+        run: |
+          poetry run python $N/outcome.py shortfall --decks "decks/$SET-$SHARD.json.gz" --prep "prep/$SET" \
+            --src app-copy --out "short/$SET-$SHARD.json.gz" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-${{ matrix.set }}-${{ matrix.shard }}
+          path: short/
+
+  report:
+    needs: shortfall
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: short-*
+          path: short
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: results
+      - name: Checks, the gain, the verdict
+        run: |
+          mkdir -p out
+          status=0
+          python $N/outcome.py report --short short --results results --reference $N/reference.json \
+            --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: mana-outcome-report
+          path: out/
