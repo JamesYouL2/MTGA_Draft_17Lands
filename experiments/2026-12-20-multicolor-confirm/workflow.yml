@@ -1,0 +1,199 @@
+# experiments/2026-12-20-multicolor-confirm/PROTOCOL.md: bestC+ against the
+# top-rated deck on fresh TDM and SNC pools (salt pool4), with the Safe Core
+# promotion removed. Runs on a push that changes this file on
+# exp/multicolor-confirm.
+name: Multicolor ranking confirmation
+
+on:
+  push:
+    branches: [exp/multicolor-confirm]
+    paths: [.github/workflows/multicolor-confirm.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: ce8b393
+  SIM_SHA: 41df69d
+  PREP_RUN: "47858854299"
+  POOL1_RUN: "50217460472"
+  POOL2_RUN: "50223562448"
+  POOL3_RUN: "50338127481"
+  REREAD_RUN: "50419793772"
+  PYTHONHASHSEED: "0"
+  N: experiments/2026-12-20-multicolor-confirm
+  E: experiments/2026-12-17-same-pool
+  F: experiments/2026-12-17-measurement/frozen
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - run: |
+          poetry run python -m pytest -q $N/tests
+          poetry run python -m pytest -q $E/tests
+          poetry run python -m pytest -q experiments/2026-12-19-multicolor-residual/tests
+
+  pools:
+    name: Pools ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {set: TDM, n: 10000, shards: 1}
+          - {set: SNC, n: 40000, shards: 4}
+    env:
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - name: Earlier pools and the game dump
+        run: |
+          gh run download "$POOL1_RUN" -R "$GITHUB_REPOSITORY" -n "sp-full-$SET" -D used/pool1
+          gh run download "$POOL2_RUN" -R "$GITHUB_REPOSITORY" -n "promo-$SET" -D used/pool2
+          gh run download "$POOL3_RUN" -R "$GITHUB_REPOSITORY" -n "confirm-$SET" -D used/pool3
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+      - name: Sample fresh pools and check that none was used
+        run: |
+          USED=$(echo used/pool{1,2,3}/pools/pools-$SET.json.gz)
+          python $E/pools.py --games games.csv.gz --set "$SET" --n ${{ matrix.n }} --n-in 0 --salt pool4 \
+            --exclude $USED --out pools-$SET.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          python $N/confirm.py split --pools pools-$SET.json.gz --used $USED --n ${{ matrix.n }} \
+            --shards ${{ matrix.shards }} --out shards | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-pools-${{ matrix.set }}
+          path: shards/
+
+  build:
+    name: Build ${{ matrix.set }} ${{ matrix.shard }}
+    needs: [tests, pools]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {set: TDM, shard: 0}
+          - {set: SNC, shard: 0}
+          - {set: SNC, shard: 1}
+          - {set: SNC, shard: 2}
+          - {set: SNC, shard: 3}
+    env:
+      SET: ${{ matrix.set }}
+      SHARD: ${{ matrix.shard }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/no-safe-promotion
+          path: app-copy
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/simulator-tapped-lands
+          path: sim-copy
+          fetch-depth: 0
+      - run: |
+          git -C app-copy checkout -q "$APP_SHA"
+          git -C sim-copy checkout -q "$SIM_SHA"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: mc-pools-${{ matrix.set }}
+          path: shards
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - name: Same builds under another hash seed, and 2A's pools read as before
+        if: ${{ matrix.shard == 0 }}
+        run: |
+          gh run download "$POOL1_RUN" -R "$GITHUB_REPOSITORY" -n "sp-full-$SET" -D pool1
+          gh run download "$REREAD_RUN" -R "$GITHUB_REPOSITORY" -n "reread-2a-$SET" -D reread
+          build() {
+            PYTHONHASHSEED=$1 poetry run python $E/same_pool.py --src app-copy --pools "$2" --prep prep \
+              --judges $F/C.json $F/C+.json $F/D.json --set "$SET" --charge pool --label np --limit 200 --out "$3"
+          }
+          build 0 "shards/pools-$SET-0.json.gz" check/seed0.json.gz &
+          a=$!
+          build 1 "shards/pools-$SET-0.json.gz" check/seed1.json.gz &
+          b=$!
+          build 0 "pool1/pools/pools-$SET.json.gz" check/pool1.json.gz &
+          c=$!
+          wait $a; wait $b; wait $c
+          poetry run python $N/confirm.py same --old check/seed0.json.gz --new check/seed1.json.gz --n 200 \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          poetry run python $N/confirm.py same --old "$(find reread -name "sp-$SET.json.gz")" \
+            --new check/pool1.json.gz --n 200 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build and grade
+        run: |
+          poetry run python $E/same_pool.py --src app-copy --pools "shards/pools-$SET-$SHARD.json.gz" --prep prep \
+            --judges $F/C.json $F/C+.json $F/D.json --set "$SET" --charge pool --label np \
+            --out "sp/sp-$SET-$SHARD.json.gz" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-sp-${{ matrix.set }}-${{ matrix.shard }}
+          path: sp/
+      - name: Cast the decks that differ
+        run: |
+          mkdir -p out
+          poetry run python $N/confirm.py set --sp "sp/sp-$SET-$SHARD.json.gz" --shard "$SHARD" --prep prep \
+            --src sim-copy --out "out/$SET-$SHARD.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-out-${{ matrix.set }}-${{ matrix.shard }}
+          path: out/
+
+  report:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mc-out-*
+          path: results
+      - name: Checks, the rule, the verdict
+        run: |
+          mkdir -p report
+          status=0
+          python $N/confirm.py report --results results --json report/report.json > report/report.md || status=$?
+          cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: multicolor-confirm-report
+          path: report/
