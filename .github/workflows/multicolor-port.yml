@@ -174,7 +174,7 @@ jobs:
           if [ "$SHARD" = 0 ]; then
             wait $a; wait $b
             echo "Same decks under another hash seed:" | tee -a "$GITHUB_STEP_SUMMARY"
-            python $K/compare.py same check/seed0.json.gz check/seed1.json.gz --least 1000 | tee -a "$GITHUB_STEP_SUMMARY"
+            poetry run python $K/compare.py same check/seed0.json.gz check/seed1.json.gz --least 1000 | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Grade on the other rating half, and cast where the arms differ
         run: |
