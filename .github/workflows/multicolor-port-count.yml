@@ -1,0 +1,66 @@
+# experiments/2026-12-20-multicolor-port/PROTOCOL.md, Pools: how many drafts no
+# earlier sample used are left in each set. Reads draft IDs only: no deck is
+# built and no result is read. Runs on a push that changes this file on
+# exp/multicolor-port.
+name: Multicolor port, pools left
+
+on:
+  push:
+    branches: [exp/multicolor-port]
+    paths: [.github/workflows/multicolor-port-count.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  POOL1_RUN: "50217460472"
+  POOL2_RUN: "50223562448"
+  POOL3_RUN: "50338127481"
+  POOL4_RUN: "50665116134"
+  D: experiments/2026-12-20-multicolor-port
+
+jobs:
+  count:
+    name: Count ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [BLB, DFT, DMU, DSK, EOE, FDN, FIN, FRA, HOB, KTK, LTR, MSH, NEO, OTJ, SNC, SOS, TDM, TLA, TMT]
+    env:
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Earlier pools and the game dump
+        run: |
+          gh run download "$POOL1_RUN" -R "$GITHUB_REPOSITORY" -n "sp-full-$SET" -D used/pool1
+          gh run download "$POOL2_RUN" -R "$GITHUB_REPOSITORY" -n "promo-$SET" -D used/pool2
+          gh run download "$POOL3_RUN" -R "$GITHUB_REPOSITORY" -n "confirm-$SET" -D used/pool3
+          if [ "$SET" = TDM ] || [ "$SET" = SNC ]; then
+            gh run download "$POOL4_RUN" -R "$GITHUB_REPOSITORY" -n "mc-pools-$SET" -D used/pool4
+          fi
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+      - name: Count
+        run: |
+          mkdir -p count
+          OLD=$(find used -name "pools-$SET*.json.gz" | sort)
+          echo "$OLD"
+          ANY=--any-draft
+          if [ "$SET" = TDM ] || [ "$SET" = SNC ]; then ANY=; fi
+          python $D/fresh.py used --games games.csv.gz --old $OLD $ANY --out "used-$SET.json.gz" \
+            --json "count/$SET.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcp-count-${{ matrix.set }}
+          path: count/
