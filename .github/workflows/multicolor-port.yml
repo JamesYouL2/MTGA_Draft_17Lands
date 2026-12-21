@@ -1,0 +1,224 @@
+# experiments/2026-12-20-multicolor-port/PROTOCOL.md: which change to Suggest
+# Deck's ranking keeps bestC+'s gain. Five arms on fresh TDM and SNC pools, with
+# the other 17 sets as a guard. Runs on a push that changes this file on
+# exp/multicolor-port.
+name: Multicolor port
+
+on:
+  push:
+    branches: [exp/multicolor-port]
+    paths: [.github/workflows/multicolor-port.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  # 4.37 with the mana simulator counting tapped lands. Suggest Deck doesn't
+  # run the simulator while it builds, so the builds are 4.37's.
+  APP_REF: fix/simulator-tapped-lands-main
+  APP_SHA: 4155062b27fccf3c4b3762618c02de527b659660
+  PREP_RUN: "47858854299"
+  POOL1_RUN: "50217460472"
+  POOL2_RUN: "50223562448"
+  POOL3_RUN: "50338127481"
+  POOL4_RUN: "50665116134"
+  PYTHONHASHSEED: "0"
+  D: experiments/2026-12-20-multicolor-port
+  K: Tools/Experiments
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - run: |
+          poetry run python -m pytest -q $D/tests
+          poetry run python -m pytest -q $K/tests
+
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: echo "matrix=$(python $D/fresh.py plan)" >> "$GITHUB_OUTPUT"
+
+  pools:
+    name: Pools ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [BLB, DFT, DMU, DSK, EOE, FDN, FIN, FRA, HOB, KTK, LTR, MSH, NEO, OTJ, SNC, SOS, TDM, TLA, TMT]
+    env:
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Earlier pools and the game dump
+        run: |
+          gh run download "$POOL1_RUN" -R "$GITHUB_REPOSITORY" -n "sp-full-$SET" -D used/pool1
+          gh run download "$POOL2_RUN" -R "$GITHUB_REPOSITORY" -n "promo-$SET" -D used/pool2
+          gh run download "$POOL3_RUN" -R "$GITHUB_REPOSITORY" -n "confirm-$SET" -D used/pool3
+          if [ "$SET" = TDM ] || [ "$SET" = SNC ]; then
+            gh run download "$POOL4_RUN" -R "$GITHUB_REPOSITORY" -n "mc-pools-$SET" -D used/pool4
+          fi
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+      - name: The drafts left are the ones counted at registration
+        run: |
+          ANY=--any-draft
+          if [ "$SET" = TDM ] || [ "$SET" = SNC ]; then ANY=; fi
+          echo "ANY=$ANY" >> "$GITHUB_ENV"
+          python $D/fresh.py used --games games.csv.gz --old $(find used -name "pools-$SET*.json.gz" | sort) $ANY \
+            --out used.json.gz --json count.json
+          python - <<'PY'
+          import json, os
+          now = {k: v for k, v in json.load(open("count.json")).items() if k != "set"}
+          then = json.load(open(os.path.join(os.environ["D"], "sizes.json")))["counts"][os.environ["SET"]]
+          assert now == then, (now, then)
+          PY
+      - name: Sample, check that no pool was used before, and shard
+        run: |
+          shards() { echo $(( ($1 + 2499) / 2500 )); }
+          n() { python -c "import json; d=json.load(open('$D/sizes.json')); print($1)"; }
+          N=$(n "d['pools']['$SET']")
+          if [ "$SET" = TDM ] || [ "$SET" = SNC ]; then
+            python $K/pools.py --games games.csv.gz --n "$N" --salt pool5 --used used.json.gz --out fresh.json.gz
+            python $D/fresh.py split --pools fresh.json.gz --used used.json.gz --n "$N" --shards $(shards "$N") \
+              --outside-training games.csv.gz --out shards/fresh | tee -a "$GITHUB_STEP_SUMMARY"
+            E=$(( $(n "d['cast']['$SET']") - N ))
+            python $K/pools.py --games games.csv.gz --n "$E" --salt pool5-extra --any-draft \
+              --used used.json.gz fresh.json.gz --out extra.json.gz
+            python $D/fresh.py split --pools extra.json.gz --used used.json.gz fresh.json.gz --n "$E" \
+              --shards $(shards "$E") --out shards/extra | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python $K/pools.py --games games.csv.gz --n "$N" --salt pool5 --any-draft --used used.json.gz \
+              --out main.json.gz
+            python $D/fresh.py split --pools main.json.gz --used used.json.gz --n "$N" --shards $(shards "$N") \
+              --out shards/main | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcp-pools-${{ matrix.set }}
+          path: shards/
+
+  build:
+    name: Build ${{ matrix.set }} ${{ matrix.part }} ${{ matrix.shard }}
+    needs: [tests, plan, pools]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SET: ${{ matrix.set }}
+      PART: ${{ matrix.part }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_REF }}
+          path: app-copy
+          fetch-depth: 0
+      - run: git -C app-copy checkout -q "$APP_SHA"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcp-pools-${{ matrix.set }}
+          path: shards
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.PREP_RUN }}
+          github-token: ${{ github.token }}
+      - name: Build every arm
+        run: |
+          echo "A=$(find prep -name ratings_a.json.gz)" >> "$GITHUB_ENV"
+          echo "B=$(find prep -name ratings_b.json.gz)" >> "$GITHUB_ENV"
+          A=$(find prep -name ratings_a.json.gz); B=$(find prep -name ratings_b.json.gz)
+          UNITS="shards/$PART/pools-$SHARD.json.gz"
+          build() {
+            PYTHONHASHSEED=$1 poetry run python $K/lab.py build --src app-copy --experiment $D/primary.py \
+              --units "$UNITS" --ratings "$A" "$B" --set "$SET" "${@:3}" --out "$2"
+          }
+          if [ "$SHARD" = 0 ]; then
+            build 0 check/seed0.json.gz --limit 200 &
+            a=$!
+            build 1 check/seed1.json.gz --limit 200 &
+            b=$!
+          fi
+          build 0 "built/$SET-$PART-$SHARD.json.gz" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$SHARD" = 0 ]; then
+            wait $a; wait $b
+            echo "Same decks under another hash seed:" | tee -a "$GITHUB_STEP_SUMMARY"
+            python $K/compare.py same check/seed0.json.gz check/seed1.json.gz --least 1000 | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Grade on the other rating half, and cast where the arms differ
+        run: |
+          poetry run python $K/lab.py grade --src app-copy --built "built/$SET-$PART-$SHARD.json.gz" \
+            --ratings "$A" "$B" --judges C C+ $D/judges/D.json --cast \
+            --out "graded/$SET-$PART-$SHARD.json.gz" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcp-graded-${{ matrix.set }}-${{ matrix.part }}-${{ matrix.shard }}
+          path: graded/
+
+  report:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mcp-graded-*
+          path: graded
+          merge-multiple: true
+      - name: Checks, the three rules, the verdict
+        run: |
+          mkdir -p report
+          status=0
+          report() {
+            python $K/compare.py report --experiment "$D/$1.py" "${@:2}" --json "report/$1.json" \
+              > "report/$1.md" || status=$?
+            { echo "# $1"; cat "report/$1.md"; } >> "$GITHUB_STEP_SUMMARY"
+          }
+          report primary graded/TDM-fresh-*.json.gz graded/SNC-fresh-*.json.gz
+          report cast graded/TDM-*.json.gz graded/SNC-*.json.gz
+          report guard $(ls graded/*-main-*.json.gz)
+          python $D/verdict.py --primary report/primary.json --cast report/cast.json --guard report/guard.json \
+            > report/verdict.md || status=$?
+          cat report/verdict.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: multicolor-port-report
+          path: report/
