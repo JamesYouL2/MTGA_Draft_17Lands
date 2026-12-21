@@ -1,0 +1,183 @@
+{
+ "counted": "run 50699794378 (2026-12-21), fresh.py used",
+ "rule": "TDM, SNC: every draft outside the judges' training and earlier samples. Other sets: 10,000 drafts no earlier sample used, or all of them if fewer. cast: TDM 20,000 and SNC 40,000, the fresh pools plus unused training drafts.",
+ "pools": {
+  "BLB": 10000,
+  "DFT": 10000,
+  "DMU": 10000,
+  "DSK": 10000,
+  "EOE": 10000,
+  "FDN": 10000,
+  "FIN": 10000,
+  "FRA": 10000,
+  "HOB": 10000,
+  "KTK": 6696,
+  "LTR": 10000,
+  "MSH": 10000,
+  "NEO": 10000,
+  "OTJ": 10000,
+  "SNC": 13917,
+  "SOS": 10000,
+  "TDM": 6704,
+  "TLA": 10000,
+  "TMT": 1764
+ },
+ "cast": {
+  "TDM": 20000,
+  "SNC": 40000
+ },
+ "counts": {
+  "BLB": {
+   "drafts in dump": 160150,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 127150,
+   "any draft": true
+  },
+  "DFT": {
+   "drafts in dump": 147058,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 114058,
+   "any draft": true
+  },
+  "DMU": {
+   "drafts in dump": 182727,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 149727,
+   "any draft": true
+  },
+  "DSK": {
+   "drafts in dump": 173545,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 140545,
+   "any draft": true
+  },
+  "EOE": {
+   "drafts in dump": 103056,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 70056,
+   "any draft": true
+  },
+  "FDN": {
+   "drafts in dump": 135418,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 102418,
+   "any draft": true
+  },
+  "FIN": {
+   "drafts in dump": 138498,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 105498,
+   "any draft": true
+  },
+  "FRA": {
+   "drafts in dump": 80430,
+   "in the judges' training": 0,
+   "in earlier samples": 31305,
+   "earlier samples outside the dump": 0,
+   "fresh": 49125,
+   "any draft": true
+  },
+  "HOB": {
+   "drafts in dump": 57421,
+   "in the judges' training": 0,
+   "in earlier samples": 27994,
+   "earlier samples outside the dump": 0,
+   "fresh": 29427,
+   "any draft": true
+  },
+  "KTK": {
+   "drafts in dump": 36696,
+   "in the judges' training": 0,
+   "in earlier samples": 30000,
+   "earlier samples outside the dump": 0,
+   "fresh": 6696,
+   "any draft": true
+  },
+  "LTR": {
+   "drafts in dump": 167285,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 134285,
+   "any draft": true
+  },
+  "MSH": {
+   "drafts in dump": 67808,
+   "in the judges' training": 0,
+   "in earlier samples": 28319,
+   "earlier samples outside the dump": 0,
+   "fresh": 39489,
+   "any draft": true
+  },
+  "NEO": {
+   "drafts in dump": 106250,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 73250,
+   "any draft": true
+  },
+  "OTJ": {
+   "drafts in dump": 202232,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 169232,
+   "any draft": true
+  },
+  "SNC": {
+   "drafts in dump": 138991,
+   "in the judges' training": 55074,
+   "in earlier samples": 73000,
+   "earlier samples outside the dump": 0,
+   "fresh": 13917,
+   "any draft": false
+  },
+  "SOS": {
+   "drafts in dump": 106121,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 73121,
+   "any draft": true
+  },
+  "TDM": {
+   "drafts in dump": 100076,
+   "in the judges' training": 53372,
+   "in earlier samples": 43000,
+   "earlier samples outside the dump": 0,
+   "fresh": 6704,
+   "any draft": false
+  },
+  "TLA": {
+   "drafts in dump": 101496,
+   "in the judges' training": 0,
+   "in earlier samples": 33000,
+   "earlier samples outside the dump": 0,
+   "fresh": 68496,
+   "any draft": true
+  },
+  "TMT": {
+   "drafts in dump": 31764,
+   "in the judges' training": 0,
+   "in earlier samples": 30000,
+   "earlier samples outside the dump": 0,
+   "fresh": 1764,
+   "any draft": true
+  }
+ }
+}
