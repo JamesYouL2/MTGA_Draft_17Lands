@@ -1,0 +1,7 @@
+{
+ "rule": "Every set with drafts left outside the five earlier pool samples (pool1 to pool5): 6,000 sampled with salt opt1, the judges' training drafts allowed; the first 5,000 whose drafter's first deck has exactly 40 cards, all with data.",
+ "sample": 6000,
+ "pools": {"BLB": 5000, "DFT": 5000, "DMU": 5000, "DSK": 5000, "EOE": 5000, "FDN": 5000, "FIN": 5000, "FRA": 5000,
+           "HOB": 5000, "LTR": 5000, "MSH": 5000, "NEO": 5000, "OTJ": 5000, "SNC": 5000, "SOS": 5000, "TDM": 5000,
+           "TLA": 5000}
+}

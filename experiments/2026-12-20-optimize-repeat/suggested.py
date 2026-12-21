@@ -1,0 +1,20 @@
+"""Auto-Optimize pressed on the first deck Suggest Deck shows (PROTOCOL.md, Rule 2)."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from arms import SIZES, arms  # noqa: E402
+from experiment import Experiment, Rule  # noqa: E402
+from presses import on_first  # noqa: E402
+
+EXPERIMENT = Experiment(
+    on="pools",
+    units=SIZES,
+    arms=arms(on_first),
+    each_set=False,
+    rules=(
+        Rule("C", above=-0.05),
+        Rule("C+", above=-0.05),
+    ),
+)
