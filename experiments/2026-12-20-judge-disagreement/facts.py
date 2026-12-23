@@ -98,14 +98,17 @@ def main(argv=None):
     with multiprocessing.Pool(args.workers, start, (args.src, args.prep)) as pool:
         got = pool.map(measure, [decks[i] for i in ids], chunksize=200)
     skipped = Counter(g for g in got if isinstance(g, str))
-    ids, got = zip(*[(i, g) for i, g in zip(ids, got) if not isinstance(g, str)])
-    cells = np.array([results[i] for i in ids], dtype=np.int16)
+    kept = [(i, g) for i, g in zip(ids, got) if not isinstance(g, str)]
+    if ids and not kept:
+        raise SystemExit(f"{args.set}: no deck could be read, {dict(skipped)}")
+    ids, got = [i for i, _ in kept], [g for _, g in kept]  # both empty if every draft trained the judges
+    cells = np.array([results[i] for i in ids], dtype=np.int16).reshape(-1, 4)
     for d in (args.out, args.results):
         os.makedirs(d, exist_ok=True)
-    np.savez_compressed(os.path.join(args.out, f"{args.set}.npz"), id=np.array(ids), facts=np.array(got),
+    np.savez_compressed(os.path.join(args.out, f"{args.set}.npz"), id=np.array(ids, dtype=str), facts=np.array(got, dtype=float).reshape(-1, len(FACTS)),
                         names=np.array(FACTS), games=cells[:, [1, 3]],
                         **{k: np.array([decks[i][k] for i in ids]) for k in BUCKETS})
-    np.savez_compressed(os.path.join(args.results, f"{args.set}.npz"), id=np.array(ids), wins=cells[:, [0, 2]])
+    np.savez_compressed(os.path.join(args.results, f"{args.set}.npz"), id=np.array(ids, dtype=str), wins=cells[:, [0, 2]])
     print(f"{args.set}: {len(ids)} decks, {int(cells[:, [1, 3]].sum())} games; left out {len(seen)} training drafts, "
           f"{dropped} decks not of 40 cards, {dict(skipped)}")
 

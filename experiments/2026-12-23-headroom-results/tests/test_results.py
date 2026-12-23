@@ -71,3 +71,14 @@ def test_report_leaves_out_small_sets_and_checks():
     for broken in (one("A", c=0.4), one("A", bad=0.0), one("A", z=(3.0, -3.0) * 10), one("A", z=(1.5, 0.5) * 10)):
         assert R.report({"A": broken}, ["A"])[1] == {"r0": False}
     assert R.report(every, ["A", "B", "C", "D"])[1] == {"r0": False}
+
+
+def test_a_set_with_no_fresh_decks_is_left_out_but_counted():
+    c = {"drafts": np.array(2)}
+    for h in F.HEADS:
+        c[f"{h} head"], c[f"{h} base"] = np.full((2, 3), 0.03), np.zeros((2, 3))
+    empty = F.no_decks("C", c, lambda X: X, False)
+    assert empty["says"]["c-value-2"]["C"] == pytest.approx(0.75)
+    lines, out = R.report({"A": one("A"), "C": empty}, ["A", "C"])
+    assert out["sets"] == ["A"] and out["verdict"] == "SUPPORTED"
+    assert any(x.startswith("| C | 0 ") for x in lines)

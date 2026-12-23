@@ -98,3 +98,17 @@ are descriptive.
 `changes.py`, `results_fit.py`, `results_report.py`, `tests/`, `workflow.yml`
 (copied to `.github/workflows/headroom-results.yml`), and `pilot/`, the pick
 pilot's scripts as they were run.
+
+## Amendment, 2026-12-23, before any reading
+
+Run 51418925556 failed before it fit anything, so no result has been seen. The
+question, the checks and the verdict are unchanged. What changed:
+
+- The workflow didn't install `numba`, which the app imports. 17 jobs restarted
+  crashing workers until the time limit. It is installed now, and each job first
+  checks that the app loads.
+- KTK and TMT have no fresh decks: all their drafts are in the judges' training
+  sample. The scripts crashed on that. They now report such a set with 0 decks.
+  It is left out like any set under 20,000, and still counts in the checks on the
+  19 sets and on C's own reading, with points taken at an even win rate.
+- The time limit for a set is 90 minutes instead of 180.

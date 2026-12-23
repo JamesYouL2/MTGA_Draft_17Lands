@@ -87,6 +87,21 @@ def views(names, judges):
             "judges": lambda X: np.column_stack([X[:, at["score"]]] + [part(j, X) for j in judges])}
 
 
+def no_decks(code, c, of, smoke):
+    """A set whose every draft trained the judges: only what the judges say of
+    the change, in points at an even win rate. There is nothing to fit."""
+    m = {h: (of(c[f"{h} head"]) - of(c[f"{h} base"])).mean(axis=0) for h in HEADS}
+    return {"set": code, "decks": 0, "games": 0, "smoke": smoke, "drafts": int(c["drafts"]),
+            "says": {h: {"C": float(25 * m[h][1]), "D": float(25 * m[h][2])} for h in HEADS}}
+
+
+def save(path, out):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1)
+    print(f"{out['set']}: {out['decks']} fresh decks, {out['games']} games")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     for k in ("--set", "--facts", "--results", "--changes", "--out"):
@@ -100,6 +115,8 @@ def main(argv=None):
     if not np.array_equal(d["id"], r["id"]) or names != [str(x) for x in c["names"]]:
         raise SystemExit("facts, results and changes don't line up")
     judges = [Judge(j) for j in args.judges]
+    if not len(d["id"]):
+        return save(args.out, no_decks(args.set, c, views(names, judges)["judges"], args.smoke))
     D = Decks(d, r["wins"])
     if args.smoke:
         D = D.dealt(0)
@@ -130,10 +147,7 @@ def main(argv=None):
             b, V, _ = fit(D.dealt(1000 + i), Z)
             zs.append(float(m[HEADS[0]] @ b / np.sqrt(m[HEADS[0]] @ V @ m[HEADS[0]])))
         out["deals"][view] = zs
-    os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-    with open(args.out, "w", encoding="utf-8") as f:
-        json.dump(out, f, indent=1)
-    print(f"{args.set}: {out['decks']} fresh decks, {out['games']} games")
+    save(args.out, out)
 
 
 if __name__ == "__main__":
