@@ -2,6 +2,7 @@
 # decks the judges never saw say about headroom A's drafts for judge C.
 # Runs on a push that changes this file on exp/headroom-results.
 name: Headroom A, game results
+# Third start: see the amendment in PROTOCOL.md.
 
 on:
   push:

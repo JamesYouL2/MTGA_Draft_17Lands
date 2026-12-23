@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 
@@ -6,6 +7,7 @@ import pytest
 
 EXP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, EXP)
+import changes as C  # noqa: E402
 import results_fit as F  # noqa: E402
 import results_report as R  # noqa: E402
 
@@ -82,3 +84,10 @@ def test_a_set_with_no_fresh_decks_is_left_out_but_counted():
     lines, out = R.report({"A": one("A"), "C": empty}, ["A", "C"])
     assert out["sets"] == ["A"] and out["verdict"] == "SUPPORTED"
     assert any(x.startswith("| C | 0 ") for x in lines)
+
+
+def test_drafts_never_simulated_are_not_missing_decks(tmp_path):
+    drafts = [{"id": "a", "sim": None}, {"id": "b", "sim": {"cards": ["2 Plains"], "pool_size": 42, "full": {"entry": None}}},
+              {"id": "c", "sim": {"cards": ["2 Plains"], "pool_size": 42, "full": {"entry": {"rating": 1}}}}]
+    (tmp_path / "X-base-0.json").write_text(json.dumps({"drafts": drafts}))
+    assert C.decks(str(tmp_path), "X", "base") == {"b": None, "c": ({"Plains": 2}, 42)}

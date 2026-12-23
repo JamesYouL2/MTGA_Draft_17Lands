@@ -112,3 +112,10 @@ question, the checks and the verdict are unchanged. What changed:
   It is left out like any set under 20,000, and still counts in the checks on the
   19 sets and on C's own reading, with points taken at an even win rate.
 - The time limit for a set is 90 minutes instead of 180.
+
+Run 51454701585 then stopped in SNC and DMU, again before any reading was looked
+at. `changes.py` demands decks from both advisors in 98% of the drafts, and it
+counted drafts headroom A never simulated because they have too few recorded
+picks (9 in SNC, 6 in DMU, the same ones under every head). A left them out too.
+The 98% now covers the simulated drafts, which must be the same in every head.
+All 19 sets run again from one commit.

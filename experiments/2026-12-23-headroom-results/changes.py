@@ -26,13 +26,16 @@ CLEAN = 2  # the advisor drafts on half A (1), so its decks are read on half B
 
 
 def decks(folder, code, head):
-    """{draft id: (cards, pool size) or None if no Suggest Deck deck}."""
+    """{draft id: (cards, pool size) or None if no Suggest Deck deck}, for the drafts
+    that could be simulated. Those with too few recorded picks never were, in any head."""
     out = {}
     for path in sorted(glob.glob(os.path.join(folder, "**", f"{code}-{head}-[0-9].json"), recursive=True)):
         with open(path, encoding="utf-8") as f:
             for d in json.load(f)["drafts"]:
                 sim = d["sim"]
-                ok = sim and (sim.get("full") or {}).get("entry")
+                if not sim:
+                    continue
+                ok = (sim.get("full") or {}).get("entry")
                 out[d["id"]] = (named(sim["cards"]), sim["pool_size"]) if ok else None
     return out
 
