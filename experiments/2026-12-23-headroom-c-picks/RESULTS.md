@@ -15,7 +15,7 @@ Change from base in win-rate points (SE), with Suggest Deck choosing the deck:
 If C also chooses among Suggest Deck's decks, c-value-2 reads +0.827 (0.029) on C.
 
 - The line was 0.30 on C with D's upper bound above 0. Both C heads meet it, in
-  nearly every set (OTJ's c-value and FDN's c-value-2 are just under 0.30).
+  nearly every set (FDN is under 0.30 with both, OTJ with c-value).
 - **What changes:** about one more creature and one more removal spell a deck,
   and slightly lower average card quality. A quarter of top picks differ.
 - **Why it isn't a gain yet:** C graded its own choices. D, from the same facts
