@@ -79,6 +79,8 @@ The half-data rows, the other rows and the sets are descriptive.
   pairs). Of about 3 units planted, it recovered none of the dense synergy and
   under a tenth of the sparse. That is why the run uses up to four times Phase
   1's decks and why the penalty grids were widened. No real reading was shown.
+- A full smoke run on TMT, to check that the code works. Only its R0 rows were
+  looked at (all passed; C gained 39 over the controls).
 
 ## Limits
 
