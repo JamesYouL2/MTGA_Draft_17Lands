@@ -20,7 +20,7 @@ env:
   APP_SHA: a2b353d21f6d0185c989d927943731e9b1977954
   PREP_RUN: "51207799580"  # headroom A's rating halves
   SIM_RUN: "51390128523"   # headroom A's simulated drafts
-  PIP: --retries 10 --timeout 60 numpy==2.5.4 scipy==1.18.1 lightgbm==4.6.0 pydantic==2.14.1 requests==2.34.2 pytest
+  PIP: --retries 10 --timeout 60 numpy==2.5.4 scipy==1.18.1 numba==0.68.1 lightgbm==4.6.0 pydantic==2.14.1 requests==2.34.2 pytest
   OPENBLAS_NUM_THREADS: "2"
   N: experiments/2026-12-23-headroom-results
   F: experiments/2026-12-17-measurement/frozen
@@ -42,7 +42,7 @@ jobs:
     name: ${{ matrix.set }}
     needs: tests
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +71,9 @@ jobs:
           done
           curl -fsSL --retry 5 --retry-all-errors -o games.csv.gz \
             "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+      - name: The app loads (a pool whose workers can't start never ends)
+        run: |
+          python -c 'import sys; sys.path.insert(0, "experiments/2026-12-20-judge-disagreement"); import facts; facts.start("app-copy", "prep/" + sys.argv[1])' "$SET"
       - name: Facts of the fresh and the simulated decks
         run: |
           python experiments/2026-12-20-judge-disagreement/facts.py --games games.csv.gz --set "$SET" \
