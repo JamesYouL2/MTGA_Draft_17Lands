@@ -1,0 +1,199 @@
+# experiments/2026-12-22-composition-confirm/PROTOCOL.md: the draft advisor
+# without its composition multipliers against main, on fresh drafts.
+# Runs on a push that changes this file on exp/composition-confirm.
+name: Composition multipliers, confirmation
+
+on:
+  push:
+    branches: [exp/composition-confirm]
+    paths: [.github/workflows/composition-confirm.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: 397c3b788d85367f98566af7987bd10562ff06a7
+  EARLIER_RUN: "50728189719"
+  SALT: comp1
+  DRAFTS: "1000"
+  # Two jobs a set, four processes each: one job of 1,000 could pass 6 hours
+  BLOCKS: "2"
+  PARTS: "4"
+  CHECK_DRAFTS: "5"
+  PYTHONHASHSEED: "0"
+  N: experiments/2026-12-22-composition-confirm
+  F: experiments/2026-12-17-measurement/frozen
+  SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      - run: poetry run python -m pytest -q $N/tests
+
+  prep:
+    name: Halves ${{ matrix.set }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - name: Sample fresh drafts and build the two rating halves
+        run: |
+          curl -fsSL --retry 3 -o dump.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          curl -fsSL --retry 3 -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          if [ -f "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" ]; then
+            cp "experiments/2026-11-15-flag-snc-ktk/datasets/$SET.json.gz" dataset.json.gz
+          else
+            curl -fsSL --retry 3 -o dataset.json.gz \
+              "https://unrealities.github.io/MTGA_Draft_17Lands/${SET}_PremierDraft_All_Data.json.gz"
+          fi
+          mkdir -p "prep/$SET"
+          poetry run python Tools/AdvisorReplay/sample.py --dump dump.csv.gz --drafts 4000 --salt "$SALT" \
+            --out sampled.json.gz
+          gh run download "$EARLIER_RUN" -R "$GITHUB_REPOSITORY" -n "prep-$SET" -D earlier
+          python $N/fresh.py --sampled sampled.json.gz --earlier "$(find earlier -name drafts.json.gz)" \
+            --earlier-run 500 --keep 3000 --least "$DRAFTS" --out "prep/$SET/drafts.json.gz" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          poetry run python experiments/2026-11-22-deck-value/fold_ratings.py --games games.csv.gz \
+            --drafts "prep/$SET/drafts.json.gz" --dataset dataset.json.gz \
+            --a "prep/$SET/ratings_a.json.gz" --b "prep/$SET/ratings_b.json.gz" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep/
+
+  sim:
+    name: ${{ matrix.head }} ${{ matrix.set }} ${{ matrix.block }}
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        head: ["base", "no-composition", "gihwr-only"]
+        block: [0, 1]
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      HEAD: ${{ matrix.head }}
+      BLOCK: ${{ matrix.block }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: copies/base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction
+      - name: Build the head
+        run: |
+          if [ "$HEAD" != base ]; then
+            python $N/heads.py copies/base "copies/$HEAD" "$HEAD"
+            diff -u copies/base/src/advisor/engine.py "copies/$HEAD/src/advisor/engine.py" || true
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+      - name: Score the drafters' picks and draft the packs
+        run: |
+          task() {
+            n=$(( DRAFTS / (BLOCKS * PARTS) ))
+            common="--drafts prep/$SET/drafts.json.gz --dataset prep/$SET/ratings_a.json.gz --set $SET"
+            if [ "$1" = check ]; then
+              poetry run python $N/sim_replay.py --src copies/base $common --label "check-$HEAD" \
+                --first $(( BLOCK * PARTS * n )) --limit "$CHECK_DRAFTS" --out "out/$SET-check-$HEAD-$BLOCK.json"
+            else
+              i=$(( BLOCK * PARTS + $1 ))
+              poetry run python $N/sim_replay.py --src "copies/$HEAD" $common --label "$HEAD" \
+                --first $(( i * n )) --limit "$n" --out "out/$SET-$HEAD-$i.json"
+            fi
+          }
+          export -f task
+          { if [ "$HEAD" != base ]; then echo check; fi; seq 0 $(( PARTS - 1 )); } \
+            | xargs -P "$PARTS" -I{} bash -eo pipefail -c 'task {}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-${{ matrix.head }}-${{ matrix.set }}-${{ matrix.block }}
+          path: out/
+
+  report:
+    needs: sim
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: copies/base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: poetry install --no-interaction && poetry run pip install lightgbm==4.6.0
+      # As in offcolor-436-report.yml: gh lists every artifact, and the run has
+      # more than 100.
+      - name: Download the ratings and simulations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -p 'prep-*' -D prep
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -p 'sim-*' -D results
+          for s in $SETS; do
+            for half in a b; do
+              [ -n "$(find prep -path "*/$s/ratings_$half.json.gz")" ] || { echo "no ratings: $s $half"; exit 1; }
+            done
+            for h in base no-composition gihwr-only; do
+              [ "$(find results -name "$s-$h-[0-9].json" | wc -l)" = $(( BLOCKS * PARTS )) ] || { echo "missing: $s $h"; exit 1; }
+            done
+          done
+      - name: Checks, readings, rules
+        run: |
+          mkdir -p out
+          status=0
+          poetry run python $N/confirm_report.py --results results --prep prep --src copies/base \
+            --judges $F/C.json $F/C+.json $F/D.json --sets $SETS --drafts "$DRAFTS" \
+            --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: composition-confirm-report
+          path: out/
