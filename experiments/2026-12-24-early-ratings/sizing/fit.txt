@@ -1,0 +1,32 @@
+RMSE to later pair deviation by K (n/(n+K)); K=0 is today's weight 1, last col weight 0
+1 231 1.652 1.262 1.111 1.027 1.024 1.036 1.066 1.089 1.121 1.213
+2 1316 1.650 1.369 1.250 1.175 1.169 1.180 1.212 1.240 1.282 1.430
+3 1744 1.605 1.385 1.295 1.244 1.247 1.263 1.300 1.332 1.380 1.564
+7 2135 1.427 1.308 1.255 1.224 1.229 1.244 1.282 1.317 1.372 1.646
+14 2154 1.235 1.182 1.154 1.138 1.143 1.158 1.193 1.228 1.286 1.648
+K all sets 1150 {'HOB': np.int64(900), 'SOS': np.int64(900), 'DSK': np.int64(1450), 'FIN': np.int64(1300)} by day {1: np.int64(1350), 2: np.int64(1300), 3: np.int64(1050), 7: np.int64(900), 14: np.int64(800)}
+toward pair level: K 1650 RMSE by day {1: 1.093, 2: 1.231, 3: 1.279, 7: 1.25, 14: 1.163} vs overall {1: 1.005, 2: 1.189, 3: 1.264, 7: 1.239, 14: 1.156}
+
+unrated cards: later z (SD of set), n, corr with early ATA; and all-card slope z~ATA
+1 HOB unrated 77 never enough later 19 mean z -0.18 max +2.8 slope -0.202 at ATA0 5.15 r -0.51
+1 SOS unrated 164 never enough later 37 mean z -0.10 max +3.1 slope -0.210 at ATA0 5.56 r -0.52
+1 DSK unrated 94 never enough later 14 mean z -0.09 max +3.8 slope -0.217 at ATA0 5.65 r -0.57
+1 FIN unrated 209 never enough later 35 mean z -0.17 max +3.1 slope -0.215 at ATA0 5.29 r -0.47
+2 HOB unrated 11 never enough later 18 mean z -0.21 max +2.2 slope -0.206 at ATA0 5.17 r -0.53
+2 SOS unrated 44 never enough later 37 mean z -0.26 max +2.2 slope -0.213 at ATA0 5.58 r -0.53
+2 DSK unrated 16 never enough later 14 mean z -1.22 max +2.1 slope -0.220 at ATA0 5.66 r -0.58
+2 FIN unrated 71 never enough later 35 mean z -0.23 max +3.1 slope -0.224 at ATA0 5.34 r -0.49
+3 HOB unrated 0 never enough later 15 mean z +0.00 max +0.0 slope -0.212 at ATA0 5.22 r -0.54
+3 SOS unrated 23 never enough later 37 mean z +0.02 max +2.0 slope -0.219 at ATA0 5.60 r -0.55
+3 DSK unrated 13 never enough later 14 mean z -1.44 max +2.1 slope -0.223 at ATA0 5.67 r -0.59
+3 FIN unrated 36 never enough later 35 mean z +0.11 max +3.1 slope -0.230 at ATA0 5.38 r -0.51
+7 HOB unrated 0 never enough later 9 mean z +0.00 max +0.0 slope -0.221 at ATA0 5.29 r -0.57
+7 SOS unrated 7 never enough later 36 mean z +0.39 max +1.6 slope -0.235 at ATA0 5.65 r -0.59
+7 DSK unrated 3 never enough later 14 mean z +0.60 max +2.1 slope -0.232 at ATA0 5.71 r -0.62
+7 FIN unrated 13 never enough later 35 mean z +0.43 max +2.6 slope -0.249 at ATA0 5.48 r -0.55
+14 HOB unrated 0 never enough later 9 mean z +0.00 max +0.0 slope -0.230 at ATA0 5.36 r -0.60
+14 SOS unrated 2 never enough later 32 mean z +0.83 max +0.9 slope -0.247 at ATA0 5.69 r -0.63
+14 DSK unrated 0 never enough later 13 mean z +0.00 max +0.0 slope -0.240 at ATA0 5.75 r -0.64
+14 FIN unrated 0 never enough later 28 mean z +0.00 max +0.0 slope -0.266 at ATA0 5.58 r -0.60
+1 544 unrated fit z = [-0.263  1.171] RMSE mean0 1.43 own mean 1.42 ATA fit 1.17
+2 142 unrated fit z = [-0.377  1.319] RMSE mean0 1.82 own mean 1.79 ATA fit 1.44
