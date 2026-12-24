@@ -1,6 +1,7 @@
-"""Counts by day bucket for one set: games in hand (All, pairs) and average pick."""
+"""Counts by day bucket for one set: games in hand (All, pairs) and average pick.
 
 Ran locally on 17Lands dumps of DSK, FIN, HOB and SOS; fit.py reads its output (fit.txt).
+"""
 import sys,gzip,pickle
 import numpy as np, pandas as pd
 code=sys.argv[1]; path=f"{code}.csv.gz"
