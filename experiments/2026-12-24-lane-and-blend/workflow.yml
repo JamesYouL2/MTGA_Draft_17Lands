@@ -17,7 +17,7 @@ defaults:
     shell: bash -eo pipefail {0}
 
 env:
-  APP_SHA: APP_COMMIT
+  APP_SHA: 6cf3b38c83ed58ac8cf6911ef011fde7dfd2b58e  # the shrink run passed
   EARLIER_RUN: "51207799580"  # its drafts are left out
   SALT: lane1
   DRAFTS: "1000"
