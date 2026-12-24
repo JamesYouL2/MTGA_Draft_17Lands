@@ -21,9 +21,9 @@ import four_report as rep  # noqa: E402
 FROZEN = rep.grade.Judge
 FIT_POINTS = 2.9
 
-SINGLES, JOINT = ("count-lane", "pair-only"), "both"  # in the order they'd be ported
-WORDS = {"# Four rules of the draft advisor: each gone, all gone": "# Lane by count, and no 70/30 blend",
-         "base and all-four repeated": "base and both repeated",
+JOINTS = {"count-lane": "both", "deck-lane": "deck-lane-both"}  # each lane head with pair-only
+WORDS = {"# Four rules of the draft advisor: each gone, all gone": "# The lane, the 70/30 blend, and one color pair for picks and decks",
+         "base and all-four repeated": "base, both and deck-in-lane repeated",
          "## By set (deck score judge; C)": "## By set (deck score + fit; C + fit)"}
 
 
@@ -92,15 +92,38 @@ def judge(path):
     return FROZEN(path)
 
 
-def choose(passes):
-    ok = [h for h in SINGLES if passes[h]]
-    if len(ok) == 2 and passes[JOINT]:
-        return "port count-lane and pair-only"
-    return f"port {ok[0]} alone" if ok else "keep both rules"
+def beats(sets, a, b):
+    """Is head a better than head b, by the 95% lower bound on both deciding judges?"""
+    return all(rep.low(rep.combine(rep.paired(sets, a, rep.win(j), base=b))) > 0 for j in rep.RULE_JUDGES)
 
 
-rep.SINGLES, rep.JOINT, rep.CANDIDATES = SINGLES, JOINT, SINGLES + (JOINT,)
-rep.HEADS, rep.AGAIN, rep.choose = rep.CANDIDATES + (rep.POWER,), (rep.BASE, JOINT), choose
+def choose(passes, beats):
+    """What the protocol says to do. beats(a, b): is head a better than head b?"""
+    lane = "deck-lane" if passes["deck-lane"] else "count-lane" if passes["count-lane"] else None
+    if passes["deck-lane"] and passes["count-lane"] and beats("count-lane", "deck-lane"):
+        lane = "count-lane"
+    ported = [lane] if lane else []
+    if passes["pair-only"] and (not lane or passes[JOINTS[lane]]):
+        ported.append("pair-only")
+    say = "port " + " and ".join(ported) if ported else "keep both rules"
+    if passes["deck-in-lane"] and beats("deck-in-lane", rep.BASE):
+        say += "; deck-in-lane won too, and needs a test on top of that first" if ported else "; port deck-in-lane"
+    return say
+
+
+SEEN = {}
+CHECK = rep.check
+
+
+def check(sets, expected, drafts):
+    """The four-rule run's checks; keeps the sets for choose()."""
+    SEEN["sets"] = sets
+    return CHECK(sets, expected, drafts)
+
+
+rep.check, rep.choose = check, lambda passes: choose(passes, lambda a, b: beats(SEEN["sets"], a, b))
+rep.CANDIDATES = ("count-lane", "pair-only", "both", "deck-lane", "deck-lane-both", "deck-in-lane")
+rep.HEADS, rep.AGAIN = rep.CANDIDATES + (rep.POWER,), (rep.BASE, "both", "deck-in-lane")
 rep.RULE_JUDGES, rep.FACTS = ("deck score + fit", "C + fit"), rep.FACTS + ("fit",)
 rep.grade.Judge, rep.grade.Grader = judge, Grader
 

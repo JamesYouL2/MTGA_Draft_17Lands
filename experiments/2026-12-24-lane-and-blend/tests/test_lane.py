@@ -9,7 +9,7 @@ rep = lane_report.rep
 
 
 def test_both_is_the_two_singles():
-    app = {heads.ENGINE: heads.LANE[1], heads.SCORER: heads.BLEND[1]}
+    app = {heads.ENGINE: heads.LANE[1], heads.SCORER: heads.BLEND[1], heads.VALUE: ""}
     one = heads.edit(app, "count-lane")
     assert one != app and heads.edit(app, "pair-only") != app
     assert heads.edit(one, "pair-only") == heads.edit(app, "both")
@@ -41,18 +41,31 @@ def test_the_lane_is_the_two_commonest_colors_of_the_spells():
 
 
 def test_what_is_ported():
-    f = lambda *ok: lane_report.choose({h: h in ok for h in rep.CANDIDATES})
+    def f(*ok, wins=()):
+        return lane_report.choose({h: h in ok for h in rep.CANDIDATES}, lambda a, b: (a, b) in wins)
+
+    assert f() == f("both", "deck-lane-both") == "keep both rules"
     assert f("count-lane", "pair-only", "both") == "port count-lane and pair-only"
-    assert f("count-lane", "pair-only") == f("count-lane", "both") == "port count-lane alone"
-    assert f("pair-only") == "port pair-only alone" and f() == f("both") == "keep both rules"
+    assert f("count-lane", "pair-only") == f("count-lane", "both") == "port count-lane"
+    assert f("pair-only") == "port pair-only"
+    # The best deck's colors go before the count, unless the count is better.
+    assert f("count-lane", "deck-lane", "pair-only", "both") == "port deck-lane"
+    assert f("deck-lane", "pair-only", "deck-lane-both") == "port deck-lane and pair-only"
+    better = [("count-lane", "deck-lane")]
+    assert f("count-lane", "deck-lane", "pair-only", "both", wins=better) == "port count-lane and pair-only"
+    # Keeping deck value to the lane adds a rule, so it has to win.
+    won = [("deck-in-lane", "base")]
+    assert f("deck-in-lane") == "keep both rules" == f(wins=won)
+    assert f("deck-in-lane", wins=won) == "keep both rules; port deck-in-lane"
+    assert "needs a test on top" in f("deck-lane", "deck-in-lane", wins=won)
 
 
 def test_the_four_rule_checks_read_these_heads():
     path = os.path.join(os.path.dirname(rep.__file__), "tests", "test_four.py")
     text = open(path, encoding="utf-8").read()
-    assert "def draft(" in text and rep.HEADS == ("count-lane", "pair-only", "both", "gihwr-only")
+    assert "def draft(" in text and rep.HEADS == rep.CANDIDATES + ("gihwr-only",)
     row = {"keys": [(1, 1)], "sim": True, "graded": {"win": {"C + fit": 1.0}}, "tops": []}
-    lab = {k: {0: dict(row)} for k in ("base",) + rep.HEADS + ("check-base", "check-both")}
+    lab = {k: {0: dict(row)} for k in ("base",) + rep.HEADS + ("check-base", "check-both", "check-deck-in-lane")}
     assert rep.check({"A": lab}, ["A"], 1) == []
     lab["check-both"][0] = dict(row, graded=None)
     assert rep.check({"A": lab}, ["A"], 1)
@@ -86,3 +99,12 @@ def test_the_deciding_judges_add_fit():
     c = rep.grade.Judge("fit:" + path)
     full = [dict.fromkeys(c.judge.columns, 1.0) | f for f in facts]
     assert c.name == rep.RULE_JUDGES[1] and c.win(full) == pytest.approx(list(c.judge.win(full) + [2.9, -1.45]))
+
+
+def test_beats_reads_the_paired_difference():
+    def lab(x):
+        return {i: {"graded": {"win": dict.fromkeys(rep.RULE_JUDGES, x + i % 3)}} for i in range(30)}
+
+    sets = {c: {"a": lab(1.0), "b": lab(0.5)} for c in "XYZ"}
+    assert lane_report.beats(sets, "a", "b") and not lane_report.beats(sets, "b", "a")
+    assert not lane_report.beats(sets, "a", "a")

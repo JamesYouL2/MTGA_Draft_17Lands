@@ -1,5 +1,5 @@
-# experiments/2026-12-24-lane-and-blend/PROTOCOL.md: the lane by count, and the deck
-# builder without its 70/30 blend.
+# experiments/2026-12-24-lane-and-blend/PROTOCOL.md: the lane by count or from
+# the best deck, value to the deck kept to the lane, and no 70/30 blend.
 # Runs on a push that changes this file on exp/lane-and-blend.
 name: Lane by count and no blend
 
@@ -32,7 +32,7 @@ env:
   R: experiments/2026-12-23-simplify-four
   C: experiments/2026-12-22-composition-confirm
   F: experiments/2026-12-17-measurement/frozen
-  HEADS: base count-lane pair-only both gihwr-only
+  HEADS: base count-lane pair-only both deck-lane deck-lane-both deck-in-lane gihwr-only
   SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
 
 jobs:
@@ -139,7 +139,7 @@ jobs:
               poetry run python $R/shared_replay.py --values "values-$i.pkl" --src "copies/$h" $common \
                 --label "$h" --limit "$n" --out "out/$SET-$h-$i.json"
             done
-            for h in base both; do
+            for h in base both deck-in-lane; do
               poetry run python $C/sim_replay.py --src "copies/$h" $common \
                 --label "check-$h" --limit 2 --out "out/$SET-check-$h-$i.json"
             done
