@@ -1,0 +1,167 @@
+# experiments/2026-12-24-shrink-whole-format/PROTOCOL.md: the pair-rate shrink on
+# whole-format ratings.
+# Runs on a push that changes this file on exp/shrink-whole-format.
+name: Shrink, whole format
+
+on:
+  push:
+    branches: [exp/shrink-whole-format]
+    paths: [.github/workflows/shrink-whole-format.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: 1242c379516f86c29db826ff295c60437a663ce0
+  PREP_RUN: "51207799580"  # the composition run's drafts and datasets
+  SALT: shrink1
+  DRAFTS: "960"
+  BLOCKS: "4"              # one rotation each
+  PARTS: "4"
+  PYTHONHASHSEED: "0"
+  OPENBLAS_NUM_THREADS: "1"
+  PIP_RETRIES: "10"
+  PIP_TIMEOUT: "60"
+  POETRY_REQUESTS_TIMEOUT: "90"
+  N: experiments/2026-12-24-shrink-whole-format
+  F: experiments/2026-12-17-measurement/frozen
+  SETS: BLB DFT DMU EOE FDN FRA KTK LTR MSH NEO OTJ SNC TDM TLA TMT
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: poetry run pip install lightgbm==4.6.0
+      - run: poetry run python -m pytest -q $N/tests
+
+  prep:
+    name: Ratings ${{ matrix.set }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        set: ["BLB", "DFT", "DMU", "EOE", "FDN", "FRA", "KTK", "LTR", "MSH", "NEO", "OTJ", "SNC",
+              "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sample fresh drafts and build each rotation's ratings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          data=https://data.17landscapes.com/analysis_data
+          curl -fsSL --retry 3 -o draft.csv.gz "$data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          curl -fsSL --retry 3 -o games.csv.gz "$data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          for i in 1 2 3; do gh run download "$PREP_RUN" -R "$GITHUB_REPOSITORY" -n "prep-$SET" -D earlier && break || sleep 20; done
+          python Tools/AdvisorReplay/sample.py --dump draft.csv.gz --drafts 5000 --salt "$SALT" --out sampled.json.gz
+          python $N/folds.py --games games.csv.gz --sampled sampled.json.gz --earlier "earlier/$SET/drafts.json.gz" \
+            --template "earlier/$SET/ratings_a.json.gz" --keep "$DRAFTS" --set "$SET" --out prep | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep/
+
+  sim:
+    name: ${{ matrix.set }} ${{ matrix.block }}
+    needs: prep
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [0, 1, 2, 3]
+        set: ["BLB", "DFT", "DMU", "EOE", "FDN", "FRA", "KTK", "LTR", "MSH", "NEO", "OTJ", "SNC",
+              "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      BLOCK: ${{ matrix.block }}
+      PYTHON: poetry run python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: JamesYouL2/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: copies/base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: python experiments/2026-12-23-simplify-four/heads.py copies/base copies/gihwr-only gihwr-only
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+      - name: Draft the packs on every version of the ratings
+        run: |
+          part() {
+            n=$(( DRAFTS / (BLOCKS * PARTS) )); i=$(( BLOCK * PARTS + $1 ))
+            bash $N/cells.sh copies prep "$SET" "$BLOCK" $(( i * n )) "$n" "out/$SET-f$BLOCK-$1"
+          }
+          export -f part
+          seq 0 $(( PARTS - 1 )) | xargs -P "$PARTS" -I{} bash -eo pipefail -c 'part {}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-${{ matrix.set }}-${{ matrix.block }}
+          path: out/
+
+  report:
+    needs: sim
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: JamesYouL2/MTGA_Draft_17Lands
+          ref: ${{ env.APP_SHA }}
+          path: copies/base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: poetry run pip install lightgbm==4.6.0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prep-*
+          path: prep
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sim-*
+          path: results
+          merge-multiple: true
+      - name: Checks, readings, rules
+        run: |
+          mkdir -p out
+          status=0
+          poetry run python $N/shrink_report.py --results results --prep prep --src copies/base \
+            --judges $F/C.json $F/C+.json $F/D.json --sets $SETS --drafts "$DRAFTS" \
+            --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: shrink-whole-format-report
+          path: out/
