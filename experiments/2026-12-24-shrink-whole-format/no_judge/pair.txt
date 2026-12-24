@@ -1,0 +1,5 @@
+all         cards  5720  true-error RMSE by K: 0:0.978 250:0.789 500:0.727 1000:0.730 2000:0.828 4000:0.977  best K 700 | overall rate only 1.444
+n 500-2000  cards  2396  true-error RMSE by K: 0:1.363 250:1.063 500:0.972 1000:0.990 2000:1.136 4000:1.320  best K 650 | overall rate only 1.679
+2000-8000   cards  2557  true-error RMSE by K: 0:0.634 250:0.579 500:0.548 1000:0.533 2000:0.588 4000:0.733  best K 900 | overall rate only 1.333
+8000+       cards   767  true-error RMSE by K: 0:0.405 250:0.396 500:0.388 1000:0.378 2000:0.372 4000:0.396  best K 1850 | overall rate only 1.106
+{'HOB': 750, 'SOS': 600, 'DSK': 700, 'FIN': 750}
