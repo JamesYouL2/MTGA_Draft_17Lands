@@ -394,7 +394,7 @@ def test_greedy_splash_is_capped(mock_metrics):
         for c in deck
         if c.get("colors") == ["U"] and "Land" not in c.get("types", [])
     )
-    assert u_spells <= 2, f"Splash not capped: {u_spells} blue spells"
+    assert u_spells == 3, f"Splash not capped: {u_spells} blue spells"
 
 
 def _blue_spells(deck):
@@ -408,7 +408,7 @@ def test_splash_cards_must_rate_above_the_pairs_own(mock_metrics):
 
     pool = _greedy_pool(main_g=13, main_b=13, splash_u=6)  # blue 62%, the rest 56%
     deck, color = build_variant_greedy(pool, ["B", "G"], mock_metrics)
-    assert color == "U" and _blue_spells(deck) == 2
+    assert color == "U" and _blue_spells(deck) == 3
 
     for card in pool:
         if card["colors"] == ["U"]:
@@ -416,15 +416,16 @@ def test_splash_cards_must_rate_above_the_pairs_own(mock_metrics):
     assert build_variant_greedy(pool, ["B", "G"], mock_metrics) == (None, "")
 
 
-def test_greedy_skips_unsupported_pair_instead_of_over_splashing(mock_metrics):
-    """If the main colors can't reach ~20 spells even with a capped splash,
-    the pair isn't a real deck — skip it rather than over-splash."""
+def test_a_thin_pair_is_not_filled_with_splash_cards(mock_metrics):
+    """14 playables and 3 splash cards: the deck stays short, and its score says so."""
+    from src.advisor.deck_builder import score_build
     from src.card_logic import build_variant_greedy
 
     pool = _greedy_pool(main_g=7, main_b=7, splash_u=6)
-    deck, splash_col = build_variant_greedy(pool, ["B", "G"], mock_metrics)
-
-    assert deck is None
+    deck, color = build_variant_greedy(pool, ["B", "G"], mock_metrics)
+    assert color == "U" and _blue_spells(deck) == 3
+    score, notes = score_build(deck, ["B", "G", "U"], 42, mock_metrics, splash=["U"])
+    assert "Incomplete Deck" in notes and score < 75.0
 
 
 def test_decks_with_the_same_label_are_all_kept(sample_pool, mock_metrics, monkeypatch):
