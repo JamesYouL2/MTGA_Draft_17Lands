@@ -1,0 +1,60 @@
+# experiments/2026-12-25-land-swap/PROTOCOL.md: 16 lands or 17, from drafters who swapped.
+# Runs on a push that changes this file on exp/deck-rules.
+name: Land swap
+
+on:
+  push:
+    branches: [exp/deck-rules]
+    paths: [.github/workflows/land-swap.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  PREP_RUN: "51688885564"  # a dataset a set, for the cards' types and costs only
+  GH_TOKEN: ${{ github.token }}
+  L: experiments/2026-12-25-land-swap
+  SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
+
+jobs:
+  land-swap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4 pytest
+      - run: python -m pytest -q $L/tests
+      - name: Find the swaps
+        run: |
+          one() {
+            gh run download "$PREP_RUN" -R "$GITHUB_REPOSITORY" -n "prep-$1" -D "prep/$1"
+            curl -fsSL --retry 5 --retry-all-errors -o "$1.csv.gz" \
+              "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$1.PremierDraft.csv.gz"
+            python $L/swaps.py --set "$1" --games "$1.csv.gz" --dataset "$(find "prep/$1" -name ratings_a.json.gz)" --out "swaps/$1.json.gz"
+            rm "$1.csv.gz"
+          }
+          export -f one
+          mkdir -p swaps
+          echo $SETS | tr ' ' '\n' | xargs -P 2 -I{} bash -eo pipefail -c 'one {}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Read them
+        run: |
+          mkdir -p report
+          status=0
+          python $L/land_report.py swaps/*.json.gz --sets $SETS --json report/report.json > report/report.md || status=$?
+          cat report/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: land-swap-report
+          path: |
+            report/
+            swaps/
