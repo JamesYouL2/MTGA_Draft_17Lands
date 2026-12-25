@@ -1,0 +1,178 @@
+# experiments/2026-12-25-deck-rules/PROTOCOL.md: hand-set deck rules on real pools.
+# Runs on a push that changes this file on exp/deck-rules.
+name: Deck rules
+
+on:
+  push:
+    branches: [exp/deck-rules]
+    paths: [.github/workflows/deck-rules.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: 6cf3b38c83ed58ac8cf6911ef011fde7dfd2b58e
+  PREP_RUN: "51688885564"  # the lane run's rating halves and drafts
+  SALT: deckrules2
+  PYTHONHASHSEED: "0"
+  OPENBLAS_NUM_THREADS: "1"
+  GH_TOKEN: ${{ github.token }}
+  E: experiments/2026-12-25-deck-rules
+  K: Tools/Experiments
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: src/ is the app's
+        run: git diff --quiet "$APP_SHA" HEAD -- src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: poetry run pip install lightgbm==4.6.0
+      - run: poetry run python -m pytest -q $E/tests
+      - run: poetry run python -m pytest -q $K/tests
+
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: echo "matrix=$(python $E/units.py plan)" >> "$GITHUB_OUTPUT"
+
+  pools:
+    name: Pools ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          gh run download "$PREP_RUN" -R "$GITHUB_REPOSITORY" -n "prep-$SET" -D prep
+          curl -fsSL --retry 5 --retry-all-errors -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          python $E/units.py used --old "$(find prep -name drafts.json.gz)" --out used.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          n() { python -c "import json; d=json.load(open('$E/sizes.json')); print($1)"; }
+          python $K/pools.py --games games.csv.gz --n "$(n "d['sample']")" --salt "$SALT" --any-draft --used used.json.gz \
+            --out sampled.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          python $E/units.py attach --games games.csv.gz --pools sampled.json.gz --n "$(n "d['pools']['$SET']")" \
+            --used used.json.gz --out units.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+          python $E/units.py split --units units.json.gz --shards 2 --out shards
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pools-${{ matrix.set }}
+          path: shards/
+
+  build:
+    name: Decks ${{ matrix.set }} ${{ matrix.shard }}
+    needs: [tests, plan, pools]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SET: ${{ matrix.set }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: poetry run pip install lightgbm==4.6.0
+      - name: Pools, ratings and the copies
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "pools-$SET" -D shards
+          gh run download "$PREP_RUN" -R "$GITHUB_REPOSITORY" -n "prep-$SET" -D prep
+          echo "A=$(find prep -name ratings_a.json.gz)" >> "$GITHUB_ENV"
+          echo "B=$(find prep -name ratings_b.json.gz)" >> "$GITHUB_ENV"
+          python $E/heads.py . copies
+          mkdir -p copies/base && cp -r src copies/base/src
+      - name: Build every arm's decks
+        run: |
+          export U="shards/pools-$SHARD.json.gz"
+          arm() {
+            poetry run python $K/lab.py build --src "copies/$1" --experiment $E/rules.py --units "$U" --ratings "$A" "$B" \
+              --set "$SET" --arms "$1" --out "built/$1.json.gz"
+          }
+          short() {
+            OPTIMIZE_UNITS="$U" poetry run python $K/lab.py build --src copies/base --experiment $E/shortlist.py --units "$U" \
+              --ratings "$A" "$B" --set "$SET" --arms "$1" --out "short/${1// /}.json.gz"
+          }
+          again() {
+            PYTHONHASHSEED=$1 poetry run python $K/lab.py build --src copies/base --experiment $E/rules.py --units "$U" \
+              --ratings "$A" "$B" --set "$SET" --arms base --limit 200 --out "check/$1.json.gz"
+          }
+          job() { "$@"; }
+          export -f arm short again job
+          { ls copies | sed 's/^/arm\n/'; printf '%s\n' short "5 x 5" short "10 x 10" short all again 0 again 1; } \
+            | xargs -d '\n' -n 2 -P 4 bash -eo pipefail -c 'job "$0" "$1"' | tee -a "$GITHUB_STEP_SUMMARY"
+          poetry run python $K/compare.py same check/0.json.gz check/1.json.gz --least 190 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Grade on the other half
+        run: |
+          mkdir -p graded
+          export J="--judges C C+ $E/judges/D.json"
+          g() { poetry run python $K/lab.py grade --ratings "$A" "$B" $J "$@"; }
+          g --src copies/base --built built/*.json.gz --cast --out "graded/$SET-rules-$SHARD.json.gz" &
+          a=$!
+          g --src copies/no-fixing-price --built built/base.json.gz built/no-fixing-price.json.gz --out "graded/$SET-free-$SHARD.json.gz" &
+          b=$!
+          g --src copies/base --built short/*.json.gz --cast --out "graded/$SET-shortlist-$SHARD.json.gz" &
+          c=$!
+          wait $a; wait $b; wait $c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graded-${{ matrix.set }}-${{ matrix.shard }}
+          path: graded/
+
+  verdict:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: graded-*
+          path: graded
+          merge-multiple: true
+      - run: |
+          mkdir -p report
+          status=0
+          python $E/verdict.py --rules graded/*-rules-*.json.gz --free graded/*-free-*.json.gz \
+            --shortlist graded/*-shortlist-*.json.gz --json report/verdict.json > report/verdict.md || status=$?
+          cat report/verdict.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: deck-rules-report
+          path: report/
