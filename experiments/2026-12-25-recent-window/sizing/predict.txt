@@ -1,0 +1,52 @@
+DSK days 35
+  day 21 all     cards 267 later games 266k  error^2 0.271 of it own noise 0.086 -> drift 0.185 pts^2 | average pick rms 0.499  mean -0.088
+  day 21 14      cards 267 later games 266k  error^2 0.216 of it own noise 0.144 -> drift 0.072 pts^2 | average pick rms 0.329  mean -0.057
+  day 21 no wk1  cards 267 later games 266k  error^2 0.216 of it own noise 0.144 -> drift 0.072 pts^2 | average pick rms 0.329  mean -0.057
+  true spread of cards 2.53 pts
+  day 28 all     cards 260 later games 126k  error^2 0.232 of it own noise 0.070 -> drift 0.162 pts^2 | average pick rms 0.446  mean -0.080
+  day 28 14      cards 260 later games 126k  error^2 0.247 of it own noise 0.188 -> drift 0.059 pts^2 | average pick rms 0.176  mean -0.043
+  day 28 21      cards 260 later games 126k  error^2 0.175 of it own noise 0.106 -> drift 0.069 pts^2 | average pick rms 0.291  mean -0.057
+  day 28 no wk1  cards 260 later games 126k  error^2 0.175 of it own noise 0.106 -> drift 0.069 pts^2 | average pick rms 0.291  mean -0.057
+  true spread of cards 2.48 pts
+FIN days 35
+  day 21 all     cards 316 later games 236k  error^2 0.342 of it own noise 0.131 -> drift 0.211 pts^2 | average pick rms 0.594  mean -0.174
+  day 21 14      cards 316 later games 236k  error^2 0.378 of it own noise 0.241 -> drift 0.137 pts^2 | average pick rms 0.329  mean -0.077
+  day 21 no wk1  cards 316 later games 236k  error^2 0.378 of it own noise 0.241 -> drift 0.137 pts^2 | average pick rms 0.329  mean -0.077
+  true spread of cards 2.50 pts
+  day 28 all     cards 297 later games 99k  error^2 0.333 of it own noise 0.099 -> drift 0.233 pts^2 | average pick rms 0.568  mean -0.144
+  day 28 14      cards 297 later games 99k  error^2 0.349 of it own noise 0.258 -> drift 0.091 pts^2 | average pick rms 0.222  mean -0.027
+  day 28 21      cards 297 later games 99k  error^2 0.352 of it own noise 0.156 -> drift 0.196 pts^2 | average pick rms 0.331  mean -0.061
+  day 28 no wk1  cards 297 later games 99k  error^2 0.352 of it own noise 0.156 -> drift 0.196 pts^2 | average pick rms 0.331  mean -0.061
+  true spread of cards 2.55 pts
+HOB days 43
+  day 21 all     cards 171 later games 72k  error^2 0.676 of it own noise 0.148 -> drift 0.528 pts^2 | average pick rms 0.605  mean -0.204
+  day 21 14      cards 171 later games 72k  error^2 0.565 of it own noise 0.333 -> drift 0.232 pts^2 | average pick rms 0.327  mean -0.104
+  day 21 no wk1  cards 171 later games 72k  error^2 0.565 of it own noise 0.333 -> drift 0.232 pts^2 | average pick rms 0.327  mean -0.104
+  true spread of cards 2.68 pts
+  day 28 all     cards 163 later games 42k  error^2 0.827 of it own noise 0.129 -> drift 0.697 pts^2 | average pick rms 0.534  mean -0.144
+  day 28 14      cards 163 later games 42k  error^2 0.797 of it own noise 0.573 -> drift 0.224 pts^2 | average pick rms 0.177  mean -0.029
+  day 28 21      cards 163 later games 42k  error^2 0.610 of it own noise 0.256 -> drift 0.354 pts^2 | average pick rms 0.288  mean -0.069
+  day 28 no wk1  cards 163 later games 42k  error^2 0.610 of it own noise 0.256 -> drift 0.354 pts^2 | average pick rms 0.288  mean -0.069
+  true spread of cards 2.70 pts
+  day 35 all     cards 135 later games 19k  error^2 0.961 of it own noise 0.104 -> drift 0.856 pts^2 | average pick rms 0.467  mean -0.044
+  day 35 14      cards 135 later games 19k  error^2 0.954 of it own noise 0.611 -> drift 0.343 pts^2 | average pick rms 0.155  mean +0.003
+  day 35 21      cards 135 later games 19k  error^2 0.623 of it own noise 0.363 -> drift 0.260 pts^2 | average pick rms 0.181  mean -0.000
+  day 35 28      cards 135 later games 19k  error^2 0.585 of it own noise 0.191 -> drift 0.394 pts^2 | average pick rms 0.255  mean -0.013
+  day 35 no wk1  cards 135 later games 19k  error^2 0.585 of it own noise 0.191 -> drift 0.394 pts^2 | average pick rms 0.255  mean -0.013
+  true spread of cards 2.63 pts
+SOS days 43
+  day 21 all     cards 300 later games 184k  error^2 0.371 of it own noise 0.158 -> drift 0.213 pts^2 | average pick rms 0.583  mean -0.113
+  day 21 14      cards 300 later games 184k  error^2 0.338 of it own noise 0.308 -> drift 0.029 pts^2 | average pick rms 0.306  mean -0.054
+  day 21 no wk1  cards 300 later games 184k  error^2 0.338 of it own noise 0.308 -> drift 0.029 pts^2 | average pick rms 0.306  mean -0.054
+  true spread of cards 2.46 pts
+  day 28 all     cards 293 later games 107k  error^2 0.396 of it own noise 0.130 -> drift 0.266 pts^2 | average pick rms 0.549  mean -0.097
+  day 28 14      cards 293 later games 107k  error^2 0.496 of it own noise 0.374 -> drift 0.122 pts^2 | average pick rms 0.201  mean -0.029
+  day 28 21      cards 293 later games 107k  error^2 0.320 of it own noise 0.220 -> drift 0.100 pts^2 | average pick rms 0.297  mean -0.045
+  day 28 no wk1  cards 293 later games 107k  error^2 0.320 of it own noise 0.220 -> drift 0.100 pts^2 | average pick rms 0.297  mean -0.045
+  true spread of cards 2.46 pts
+  day 35 all     cards 268 later games 50k  error^2 0.498 of it own noise 0.109 -> drift 0.389 pts^2 | average pick rms 0.545  mean -0.063
+  day 35 14      cards 268 later games 50k  error^2 0.727 of it own noise 0.437 -> drift 0.290 pts^2 | average pick rms 0.189  mean +0.007
+  day 35 21      cards 268 later games 50k  error^2 0.575 of it own noise 0.261 -> drift 0.315 pts^2 | average pick rms 0.228  mean -0.006
+  day 35 28      cards 268 later games 50k  error^2 0.479 of it own noise 0.171 -> drift 0.307 pts^2 | average pick rms 0.316  mean -0.019
+  day 35 no wk1  cards 268 later games 50k  error^2 0.479 of it own noise 0.171 -> drift 0.307 pts^2 | average pick rms 0.316  mean -0.019
+  true spread of cards 2.46 pts
