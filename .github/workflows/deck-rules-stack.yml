@@ -1,0 +1,143 @@
+# experiments/2026-12-25-deck-rules-stack/PROTOCOL.md: three builder changes together.
+# Runs on a push that changes this file on exp/deck-rules.
+name: Deck rules, stacked
+
+on:
+  push:
+    branches: [exp/deck-rules]
+    paths: [.github/workflows/deck-rules-stack.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: 6cf3b38c83ed58ac8cf6911ef011fde7dfd2b58e
+  LANE_RUN: "51688885564"      # rating halves for the pools
+  FIRST_RUN: "51820169000"     # its pools are left out
+  CREATURE_RUN: "51713173294"  # drafts, with rating halves that don't hold them
+  SALT: deckrules3
+  PYTHONHASHSEED: "0"
+  OPENBLAS_NUM_THREADS: "1"
+  GH_TOKEN: ${{ github.token }}
+  N: experiments/2026-12-25-deck-rules-stack
+  E: experiments/2026-12-25-deck-rules
+  K: Tools/Experiments
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git diff --quiet "$APP_SHA" HEAD -- src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4 pytest
+      - run: python -m pytest -q $N/tests
+
+  build:
+    name: ${{ matrix.part }} ${{ matrix.set }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [drafts, pools]
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: poetry run pip install lightgbm==4.6.0
+      - name: Units, ratings and the copies
+        run: |
+          get() { for i in 1 2 3; do gh run download "$1" -R "$GITHUB_REPOSITORY" -n "$2" -D "$3" && return || sleep 20; done; return 1; }
+          if [ "$PART" = drafts ]; then
+            get "$CREATURE_RUN" "prep-$SET" prep
+            echo "U=$(find prep -name drafts.json.gz)" >> "$GITHUB_ENV"
+            echo "LIMIT=500" >> "$GITHUB_ENV"
+          else
+            get "$LANE_RUN" "prep-$SET" prep
+            get "$FIRST_RUN" "pools-$SET" first
+            curl -fsSL --retry 5 --retry-all-errors -o games.csv.gz \
+              "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+            python $E/units.py used --old "$(find prep -name drafts.json.gz)" first/*.json.gz --out used.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+            python $K/pools.py --games games.csv.gz --n 5000 --salt "$SALT" --any-draft --used used.json.gz \
+              --out units.json.gz | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "U=units.json.gz" >> "$GITHUB_ENV"
+            echo "LIMIT=5000" >> "$GITHUB_ENV"
+          fi
+          echo "A=$(find prep -name ratings_a.json.gz)" >> "$GITHUB_ENV"
+          echo "B=$(find prep -name ratings_b.json.gz)" >> "$GITHUB_ENV"
+          python $N/heads.py . copies
+          mkdir -p copies/base && cp -r src copies/base/src
+          if [ "$PART" = drafts ]; then rm -r "copies/splash+rare" copies/best-card-out; fi
+      - name: Build every arm
+        run: |
+          arm() {
+            poetry run python $K/lab.py build --src "copies/$1" --experiment "$N/on_$PART.py" --units "$U" --ratings "$A" "$B" \
+              --set "$SET" --arms "$1" --limit "$LIMIT" --out "built/$1.json.gz"
+          }
+          again() {
+            PYTHONHASHSEED=1 poetry run python $K/lab.py build --src copies/base --experiment "$N/on_$PART.py" --units "$U" \
+              --ratings "$A" "$B" --set "$SET" --arms base --limit "$1" --out "check/1.json.gz"
+            poetry run python $K/lab.py build --src copies/base --experiment "$N/on_$PART.py" --units "$U" \
+              --ratings "$A" "$B" --set "$SET" --arms base --limit "$1" --out "check/0.json.gz"
+          }
+          export -f arm again
+          ls copies | xargs -d '\n' -P 4 -I{} bash -eo pipefail -c 'arm "$1"' _ {} | tee -a "$GITHUB_STEP_SUMMARY"
+          n=$([ "$PART" = drafts ] && echo 20 || echo 200)
+          again "$n"
+          poetry run python $K/compare.py same check/0.json.gz check/1.json.gz --least $(( n * 9 / 10 )) | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Grade on the other half
+        run: |
+          poetry run python $K/lab.py grade --src copies/base --built built/*.json.gz --ratings "$A" "$B" \
+            --judges C C+ $E/judges/D.json --cast --out "graded/$SET-$PART-0.json.gz" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graded-${{ matrix.part }}-${{ matrix.set }}
+          path: graded/
+
+  verdict:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install numpy==2.5.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: graded-*
+          path: graded
+          merge-multiple: true
+      - run: |
+          mkdir -p report
+          status=0
+          python $N/verdict.py --pools graded/*-pools-*.json.gz --drafts graded/*-drafts-*.json.gz \
+            --json report/verdict.json > report/verdict.md || status=$?
+          cat report/verdict.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: deck-rules-stack-report
+          path: report/
