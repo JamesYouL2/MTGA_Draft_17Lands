@@ -55,6 +55,14 @@ cards seen in at least 500 opening or drawn hands in the last week, so rarely pl
 are not covered.
 
 **Not measured:** what recent average picks do to decks on their own. Here each window
-changed win rates and average picks together. The app uses average picks for lane signals,
-for estimating unrated cards, and for display, so the effect is likely small. A port needs
-its own replay first.
+changed win rates and average picks together. Being tested in
+`../2026-12-25-recent-picks/` (branch `exp/recent-picks`).
+
+## Corrections (same day)
+
+- The protocol says average picks feed the lane signals. Those are only the open-colors
+  panel on screen: the advisor doesn't read them. Average picks reach picks and decks only
+  through the estimated win rates of unrated cards.
+- The rebuilt ratings gave basic lands an average pick, so the app estimated a win rate for
+  them, about 47%. 17Lands' data has none. All options had it alike, so the comparison
+  between them stands.
