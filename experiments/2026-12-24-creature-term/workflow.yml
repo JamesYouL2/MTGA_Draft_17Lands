@@ -17,9 +17,9 @@ defaults:
     shell: bash -eo pipefail {0}
 
 env:
-  APP_SHA: APP_COMMIT
+  APP_SHA: 6cf3b38c83ed58ac8cf6911ef011fde7dfd2b58e
   EARLIER_RUN: "51207799580"  # its drafts are left out
-  LANE_RUN: "LANE_RUN_ID"      # and this one's
+  LANE_RUN: "51688885564"      # and this one's
   SALT: creat1
   DRAFTS: "1000"
   BLOCKS: "5"
