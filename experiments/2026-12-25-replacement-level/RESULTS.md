@@ -34,3 +34,8 @@ with +0.15's reading is +0.11, +0.07, -0.05 and +0.03 on the deck score, C, C+ a
 
 Models grade the decks; these are not game results. Measured with the value of a card to the
 deck at weight 1.
+
+## Read again with measured land values (2026-12-26)
+
+[Land value](../2026-12-26-land-value/RESULTS.md) found the land term far too large. With the measured
+values, +0.15's gain on the deciding judges is +0.04 and +0.05 instead of +0.13 and +0.14. The verdict is the same.

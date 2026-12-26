@@ -1,0 +1,12 @@
+{
+ "dual": {
+  "mean": 0.2,
+  "slope": 0,
+  "iwd": 0
+ },
+ "fetch": {
+  "mean": 0.2,
+  "slope": 0,
+  "iwd": 0
+ }
+}
