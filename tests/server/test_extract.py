@@ -287,3 +287,44 @@ def test_get_historical_start_dates_failure(mock_client):
 
     dates = get_historical_start_dates(mock_client)
     assert dates == {}  # Safe fallback
+
+
+def _by_period(recent):
+    """A client serving all-time ratings, and `recent` for LAST_WEEK."""
+    def get(url, params):
+        if params["time_period"] == "LAST_WEEK" and isinstance(recent, Exception):
+            raise recent
+        rows = recent if params["time_period"] == "LAST_WEEK" else [
+            {"name": n, "mtga_id": i, "ever_drawn_win_rate": 0.6, "avg_seen": 5.0, "avg_pick": 4.0}
+            for i, n in enumerate(("Up /// Down", "Rare"), 1)
+        ]
+        return MagicMock(json=MagicMock(return_value={"data": rows}))
+
+    return MagicMock(respectful_get=MagicMock(side_effect=get))
+
+
+def _extract(client, time_period="ALL_TIME", user_group="Top"):
+    return extract_17lands_data(client, "MSH", "PremierDraft", ["All Decks", "WU"], user_group, time_period)
+
+
+def test_average_picks_come_from_the_last_week():
+    client = _by_period([
+        {"name": "Up /// Down", "ever_drawn_win_rate": 0.5, "avg_seen": 3.0, "avg_pick": 2.346},
+        {"name": "Rare", "avg_pick": None},  # 17Lands shows none under 200 picks
+        {"name": "New to the week", "avg_pick": 1.0},
+    ])
+    data = _extract(client)
+    assert client.respectful_get.call_args.kwargs["params"] == {
+        "expansion": "MSH", "event_type": "PremierDraft", "time_period": "LAST_WEEK", "user_group": "top",
+    }
+    assert {n: s["ata"] for n, s in data["All Decks"].items()} == {"Up // Down": 2.35, "Rare": 4.0}
+    # Nothing else changes.
+    assert data["All Decks"]["Up // Down"]["gihwr"] == 60.0 and data["All Decks"]["Up // Down"]["alsa"] == 5.0
+    assert data["WU"]["Up // Down"]["ata"] == 4.0
+
+
+def test_all_time_average_picks_stay_if_the_last_week_fails_or_is_not_wanted():
+    assert _extract(_by_period(RuntimeError("down")))["All Decks"]["Rare"]["ata"] == 4.0
+    client = _by_period([{"name": "Rare", "avg_pick": 1.0}])
+    assert _extract(client, "LATEST_EVENT")["All Decks"]["Rare"]["ata"] == 4.0
+    assert client.respectful_get.call_count == 2

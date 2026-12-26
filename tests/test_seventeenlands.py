@@ -1,6 +1,7 @@
 import pytest
 import json
 import os
+import requests
 from unittest.mock import patch, mock_open, MagicMock
 from src.seventeenlands import Seventeenlands
 from src import constants
@@ -516,3 +517,57 @@ def test_valid_sparse_card_statistics_download(mock_session, seventeenlands):
     assert stats["ohwr"] == 0.0
     assert stats["iwd"] == -5.0
     assert stats["samples"] == 100
+
+
+# --- Average picks from the last week ---
+
+
+def _periods(monkeypatch, seventeenlands, recent):
+    """Serves all-time ratings and `recent` for LAST_WEEK; returns the periods asked for."""
+    asked = []
+
+    def fetch(set_code, draft_format, time_period, color, user_group="All"):
+        asked.append((time_period, color, user_group))
+        if time_period == "LAST_WEEK":
+            if isinstance(recent, Exception):
+                raise recent
+            return recent, True
+        return [
+            {"name": n, "ever_drawn_win_rate": 0.6, "avg_seen": 5.0, "avg_pick": 4.0}
+            for n in ("Risen", "Rare", "Gone")
+        ], True
+
+    monkeypatch.setattr(seventeenlands, "_fetch_archetype_with_cache", fetch)
+    return asked
+
+
+def test_average_picks_come_from_the_last_week(seventeenlands, monkeypatch):
+    recent = [
+        {"name": "Risen", "ever_drawn_win_rate": 0.5, "avg_seen": 3.0, "avg_pick": 2.346},
+        {"name": "Rare", "avg_pick": None},  # 17Lands shows none under 200 picks
+        {"name": "New to the week", "avg_pick": 1.0},
+    ]
+    asked = _periods(monkeypatch, seventeenlands, recent)
+    cards = seventeenlands.download_set_data(
+        "MSH", "PremierDraft", "ALL_TIME", ["All Decks", "WU"], "Top"
+    )
+    assert asked[-1] == ("LAST_WEEK", "All Decks", "Top") and len(asked) == 3
+    stats = {n: c["deck_colors"]["All Decks"] for n, c in cards.items()}
+    assert {n: s["ata"] for n, s in stats.items()} == {"Risen": 2.35, "Rare": 4.0, "Gone": 4.0}
+    # Nothing else changes.
+    assert stats["Risen"]["gihwr"] == 60.0 and stats["Risen"]["alsa"] == 5.0
+    assert cards["Risen"]["deck_colors"]["WU"]["ata"] == 4.0
+
+
+@pytest.mark.parametrize("period, colors", [("LAST_TWO_WEEKS", ["All Decks"]), ("LATEST_EVENT", None), ("ALL_TIME", ["WU"])])
+def test_other_downloads_keep_their_own_average_picks(seventeenlands, monkeypatch, period, colors):
+    asked = _periods(monkeypatch, seventeenlands, [{"name": "Risen", "avg_pick": 1.0}])
+    seventeenlands.download_set_data("MSH", "PremierDraft", period, colors)
+    assert {p for p, _, _ in asked} == {period}
+
+
+@pytest.mark.parametrize("error", [requests.ConnectionError("down"), ValueError("bad row")])
+def test_all_time_average_picks_stay_if_the_last_week_fails(seventeenlands, monkeypatch, error):
+    _periods(monkeypatch, seventeenlands, error)
+    cards = seventeenlands.download_set_data("MSH", "PremierDraft", "ALL_TIME", ["All Decks"])
+    assert cards["Risen"]["deck_colors"]["All Decks"]["ata"] == 4.0
