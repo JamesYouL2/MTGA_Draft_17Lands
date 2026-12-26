@@ -187,8 +187,9 @@ def main(argv=None):
             predict[code] = json.load(f)
         fails += rates_differ(args.prep, code)
     fails += check(sets, args.sets, args.drafts)
-    if not args.smoke:
-        fails += [f"{c} day {d}: {a['raw drafts']} panel drafts" for (c, d), a in sorted(found.items()) if a["raw drafts"] < PANEL_DRAFTS]
+    few = {} if args.smoke else {k: a for k, a in found.items() if a["raw drafts"] < PANEL_DRAFTS}
+    found = {k: a for k, a in found.items() if k not in few}
+    fails += [f"{c}: no day with {PANEL_DRAFTS} panel drafts" for c in args.sets if not any(k[0] == c for k in found)]
     rep = {"failures": fails, "notes": notes, "predict": predict, "panel": {f"{c}-d{d}": a for (c, d), a in found.items()}}
 
     def save():
@@ -222,7 +223,8 @@ def main(argv=None):
     level = {k: panel_reading(found, k, "all", None) for k in ("raw", "own")}
     rep["panel level"] = level
     print(f"With every day's average picks: {level['raw']['mean']:.3f}; with each color's average taken off {level['own']['mean']:.3f}. "
-          f"Drafts: {sum(a['raw drafts'] for a in found.values())} over {len(found)} set-days.\n")
+          f"Drafts: {sum(a['raw drafts'] for a in found.values())} over {len(found)} set-days. "
+          f"Left out for few drafts: {', '.join(f'{c} day {d}' for c, d in sorted(few)) or 'none'}.\n")
     print("| option | day | correlation | each color's average off |\n|---|---|---|---|")
     for o, name in OPTIONS.items():
         rep["panel readings"][o] = {}

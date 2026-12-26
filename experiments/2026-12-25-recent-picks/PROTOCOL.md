@@ -62,6 +62,12 @@ what is special to this draft counts.
 No known-worse copy is run: on these drafts, judges and app, the recent-window run read
 -1.66 (0.18) for one.
 
+**Amendment (same day, blind).** Run 51862842420 failed the last check alone: BLB, DFT and
+TDM have 36, 26 and 78 panel drafts after day 35, since most of the 3,000 began earlier. The
+report stopped there, so no reading was seen. Set-days with under 100 panel drafts are now
+left out of the panel part and named in the report. Every set keeps days 21 and 28, and the
+deck part is unchanged. The report is rerun on the same simulations.
+
 ## Rules
 
 An option may be ported if both hold:
