@@ -25,6 +25,8 @@ rep = lane.rep
 SPELLS = 23
 MISSING = 0.05  # how much further short of 23 spells the decks may be, on average
 SMALL = ("floor", "points")
+SINGLES, JOINT = ("floor", "r0.0"), "r0.0-floor"  # stage 2
+FROZEN_TWO = ("deck score", "C")
 
 
 def land_credit(lands, spells, colors):
@@ -108,18 +110,17 @@ def tune(value, beats):
     return out
 
 
-def confirm(passes, beats):
-    """What is ported."""
-    reps = [h for h in rep.CANDIDATES if h.startswith("r")]
-    plain = next(h for h in reps if twin(h) == h)
-    land = next((h for h in reps if twin(h) != h), None)
-    small = next((h for h in rep.CANDIDATES if h in SMALL), None)
-    small_ok = bool(small and passes[small] and beats(small, rep.BASE))
-    if land and passes[land] and beats(land, plain) and beats(land, rep.BASE):
-        return f"port {land}"
-    if passes[plain] and beats(plain, rep.BASE) and not (small_ok and beats(small, plain)):
-        return f"port {plain}"
-    return f"port {small}" if small_ok else "keep today's deck value"
+def confirm(passes, beats, agrees):
+    """What is ported (STAGE2.md). agrees(h): the frozen deck score and C see a gain too."""
+    ok = {h: passes[h] and beats(h, rep.BASE) and agrees(h) for h in rep.CANDIDATES}
+    if ok[JOINT] and all(beats(JOINT, h) for h in SINGLES):
+        return f"port {JOINT}"
+    floor, fixed = SINGLES
+    if ok[floor] and not (ok[fixed] and beats(fixed, floor)):
+        return f"port {floor}"
+    if ok[fixed]:
+        return f"port {fixed}"
+    return f"port {JOINT}" if ok[JOINT] else "keep today's deck value"
 
 
 SEEN = {}
@@ -153,10 +154,13 @@ def main(argv=None):
     def beats(a, b):
         return lane.beats(SEEN["sets"], a, b)
 
+    def agrees(h):
+        return all(rep.low(rep.combine(rep.paired(SEEN["sets"], h, rep.win(j)))) > 0 for j in FROZEN_TWO)
+
     def choose(passes):
         full = {h: passes[h] and rep.high(missing(h)) < MISSING for h in rep.CANDIDATES}
         short = [h for h in passes if h in full and passes[h] and not full[h]]
-        say = "confirm " + ", ".join(tune(value, beats)) if args.stage == "tune" else confirm(full, beats)
+        say = "confirm " + ", ".join(tune(value, beats)) if args.stage == "tune" else confirm(full, beats, agrees)
         return say + (f" (fail on spells short of a deck: {', '.join(short)})" if short else "")
 
     rep.choose = choose

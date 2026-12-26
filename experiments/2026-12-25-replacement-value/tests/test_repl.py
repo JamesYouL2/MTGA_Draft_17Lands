@@ -30,7 +30,8 @@ def copies(tmp_path_factory):
 def test_every_head_builds_and_only_engine_heads_share_values():
     base = {n: open(os.path.join(APP, "src", "advisor", n), encoding="utf-8").read() for n in (heads.ENGINE, heads.VALUE)}
     made = {h: heads.edit(base, h) for h in heads.HEADS}
-    assert len(made) == 39
+    assert len(made) == 40
+    assert made["r0.0-floor"][heads.VALUE] == made["r0.0"][heads.VALUE] and made["r0.0-floor"][heads.ENGINE] == made["floor"][heads.ENGINE]
     for h, new in made.items():
         for name, text in new.items():
             compile(text, f"{h} {name}", "exec")
@@ -94,16 +95,21 @@ def test_tune(monkeypatch):
 
 
 def test_confirm(monkeypatch):
-    rules(monkeypatch, ["r0.9", "r0.9-lands", "floor"])
-    f = lambda ok, *wins: rr.confirm({h: h in ok for h in rr.rep.CANDIDATES}, lambda a, b: (a, b) in wins)  # noqa: E731
-    b = lambda h: (h, "base")  # noqa: E731
+    heads3 = ["floor", "r0.0", "r0.0-floor"]
+    rules(monkeypatch, heads3)
     keep = "keep today's deck value"
-    assert f([]) == f(["r0.9", "r0.9-lands", "floor"]) == f([], b("r0.9")) == keep
-    assert f(["r0.9"], b("r0.9")) == "port r0.9"
-    assert f(["r0.9", "r0.9-lands"], b("r0.9"), b("r0.9-lands")) == "port r0.9"
-    assert f(["r0.9", "r0.9-lands"], b("r0.9"), b("r0.9-lands"), ("r0.9-lands", "r0.9")) == "port r0.9-lands"
-    assert f(["r0.9", "floor"], b("r0.9"), b("floor")) == "port r0.9"
-    assert f(["r0.9", "floor"], b("r0.9"), b("floor"), ("floor", "r0.9")) == "port floor"
+
+    def f(ok, *wins, frozen=heads3):
+        won = [(h, "base") for h in ok] + list(wins)
+        return rr.confirm({h: h in ok for h in heads3}, lambda a, b: (a, b) in won, lambda h: h in frozen)
+
+    both = (("r0.0-floor", "floor"), ("r0.0-floor", "r0.0"))
+    assert f([]) == f(heads3, *both, frozen=[]) == keep
+    assert f(heads3, *both) == "port r0.0-floor"
+    assert f(heads3, both[0]) == f(heads3) == f(["floor"]) == "port floor"
+    assert f(heads3, ("r0.0", "floor")) == f(["r0.0"]) == f(heads3, frozen=["r0.0"]) == "port r0.0"
+    assert f(["r0.0-floor"]) == "port r0.0-floor"
+    assert rr.confirm(dict.fromkeys(heads3, True), lambda a, b: False, lambda h: True) == keep  # passing isn't a gain
 
 
 def test_lands_are_added_to_the_deciding_judges():

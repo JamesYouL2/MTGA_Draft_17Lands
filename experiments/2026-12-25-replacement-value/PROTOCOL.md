@@ -1,5 +1,7 @@
 # Should value to the deck be measured over a replacement card? (registered 2026-12-25)
 
+> **Stage 2 was amended** after stage 1 and before it ran: see [STAGE2.md](STAGE2.md).
+
 ## Why
 
 The advisor adds each card's value to the deck: how much it raises the deck score

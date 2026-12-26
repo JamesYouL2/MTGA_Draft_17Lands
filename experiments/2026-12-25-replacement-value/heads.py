@@ -64,6 +64,8 @@ for x in LEVELS:
     for w, name in ((1.0, "lands"), (0.5, "halflands")):
         HEADS[f"r{x}-{name}"] = replace(x) + lands(w)
         HEADS[f"r{x}-{name}-points"] = replace(x) + lands(w) + [POINTS]
+# Stage 2 (STAGE2.md): the two that passed stage 1, together.
+HEADS["r0.0-floor"] = replace(0.0) + [FLOOR]
 # Known worse (power check): the card's overall win rate and nothing else.
 HEADS["gihwr-only"] = [
     (ENGINE, FINAL, FINAL + "                final_score = raw_gihwr\n"),
