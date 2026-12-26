@@ -1,0 +1,627 @@
+{
+ "BLB": {
+  "Fabled Passage": {
+   "fetch": 0.4643858620604281
+  },
+  "Fountainport": {
+   "none": 0.8287121270512768
+  },
+  "Hidden Grotto": {
+   "dual": 0.1383138399640966
+  },
+  "Lilypad Village": {
+   "one": -0.03849411158352592
+  },
+  "Lupinflower Village": {
+   "one": 0.8449068158591432
+  },
+  "Mudflat Village": {
+   "one": 0.8112278888162946
+  },
+  "Oakhollow Village": {
+   "one": 0.0593023009610919
+  },
+  "Rockface Village": {
+   "one": 0.39491373550815695
+  },
+  "Uncharted Haven": {
+   "none": -0.2905259538638279
+  }
+ },
+ "DFT": {
+  "Amonkhet Raceway": {
+   "none": -0.48074485028884173
+  },
+  "Avishkar Raceway": {
+   "none": -0.009303926233207041
+  },
+  "Bloodfell Caves": {
+   "dual": 0.07971849774419734
+  },
+  "Blossoming Sands": {
+   "dual": 0.08195483508583169
+  },
+  "Country Roads": {
+   "one": -0.2379964315609889
+  },
+  "Dismal Backwater": {
+   "dual": 0.5090633639325208
+  },
+  "Foul Roads": {
+   "one": 0.02548468008404589
+  },
+  "Jungle Hollow": {
+   "dual": 0.265866645413966
+  },
+  "Muraganda Raceway": {
+   "none": -0.4132291598590366
+  },
+  "Night Market": {
+   "none": 0.00616080062062592
+  },
+  "Reef Roads": {
+   "one": 0.07975618483733292
+  },
+  "Riverpyre Verge": {
+   "dual": 0.0008314850421028142
+  },
+  "Rocky Roads": {
+   "one": -0.304505713838781
+  },
+  "Rugged Highlands": {
+   "dual": -0.0091146007806382
+  },
+  "Scoured Barrens": {
+   "dual": 0.1823623567270766
+  },
+  "Swiftwater Cliffs": {
+   "dual": 0.228412425276264
+  },
+  "Thornwood Falls": {
+   "dual": 0.23972557688223498
+  },
+  "Tranquil Cove": {
+   "dual": 0.17810525708544925
+  },
+  "Wastewood Verge": {
+   "dual": 0.5339534292559281
+  },
+  "Wild Roads": {
+   "one": 0.098374449441546
+  },
+  "Willowrush Verge": {
+   "dual": 0.5430377810672806
+  },
+  "Wind-Scarred Crag": {
+   "dual": 0.31571339716219593
+  }
+ },
+ "DMU": {
+  "Contaminated Aquifer": {
+   "dual": 0.04090678599576872
+  },
+  "Crystal Grotto": {
+   "dual": 0.09290044513885437
+  },
+  "Geothermal Bog": {
+   "dual": -0.16027246350207947
+  },
+  "Idyllic Beachfront": {
+   "dual": 0.1615720210914176
+  },
+  "Molten Tributary": {
+   "dual": 0.2735063709940038
+  },
+  "Sacred Peaks": {
+   "dual": 0.0816991262659576
+  },
+  "Sunlit Marsh": {
+   "dual": 0.05681620525298436
+  }
+ },
+ "DSK": {
+  "Abandoned Campground": {
+   "dual": 0.2610344849829759
+  },
+  "Blazemire Verge": {
+   "dual": 0.3350230489788616
+  },
+  "Bleeding Woods": {
+   "dual": -0.2689360286235234
+  },
+  "Etched Cornfield": {
+   "dual": -0.030430284255878154
+  },
+  "Floodfarm Verge": {
+   "dual": 0.2597676855730787
+  },
+  "Lakeside Shack": {
+   "dual": 0.08040221159388294
+  },
+  "Murky Sewer": {
+   "dual": 0.15234192802718577
+  },
+  "Neglected Manor": {
+   "dual": 0.4257560266876986
+  },
+  "Peculiar Lighthouse": {
+   "dual": -0.03456357276744554
+  },
+  "Raucous Carnival": {
+   "dual": -0.03126486721459406
+  },
+  "Razortrap Gorge": {
+   "dual": 0.01578648798131696
+  },
+  "Strangled Cemetery": {
+   "dual": -0.2507370418100314
+  },
+  "Terramorphic Expanse": {
+   "fetch": 0.23133518614092705
+  },
+  "Thornspire Verge": {
+   "dual": 0.18056344580981235
+  },
+  "Valgavoth's Lair": {
+   "none": -0.41547110299191237
+  }
+ },
+ "EOE": {
+  "Adagia, Windswept Bastion": {
+   "one": 0.3158538027567476
+  },
+  "Command Bridge": {
+   "dual": -0.8219579511678704
+  },
+  "Kavaron, Memorial World": {
+   "one": 0.0733300158297554
+  },
+  "Secluded Starforge": {
+   "none": 1.5774906917937725
+  },
+  "Watery Grave": {
+   "dual": 0.23178235336938235
+  }
+ },
+ "FDN": {
+  "Bloodfell Caves": {
+   "dual": 0.18449496647973612
+  },
+  "Blossoming Sands": {
+   "dual": 0.16698663020271187
+  },
+  "Dismal Backwater": {
+   "dual": 0.6657355027730196
+  },
+  "Evolving Wilds": {
+   "fetch": -0.15227695358172494
+  },
+  "Jungle Hollow": {
+   "dual": 0.2858261188124067
+  },
+  "Rogue's Passage": {
+   "none": 0.09725544028404787
+  },
+  "Rugged Highlands": {
+   "dual": 0.16700103584112988
+  },
+  "Scoured Barrens": {
+   "dual": 0.3590221359132752
+  },
+  "Soulstone Sanctuary": {
+   "none": 0.848155711948403
+  },
+  "Swiftwater Cliffs": {
+   "dual": 0.48190104887595075
+  },
+  "Thornwood Falls": {
+   "dual": 0.04369624327856991
+  },
+  "Tranquil Cove": {
+   "dual": 0.34547356786321
+  },
+  "Wind-Scarred Crag": {
+   "dual": -0.01251191218700931
+  }
+ },
+ "FIN": {
+  "Adventurer's Inn": {
+   "none": 0.6229741287083235
+  },
+  "Baron, Airship Kingdom": {
+   "dual": -0.08011106216125419
+  },
+  "Capital City": {
+   "dual": 0.008632584909256169
+  },
+  "Crossroads Village": {
+   "none": -0.3221676890556378
+  },
+  "Eden, Seat of the Sanctum": {
+   "none": 0.13762516096727362
+  },
+  "Gohn, Town of Ruin": {
+   "dual": -0.019991060764251806
+  },
+  "Gongaga, Reactor Town": {
+   "dual": 0.027154609603659084
+  },
+  "Guadosalam, Farplane Gateway": {
+   "dual": 0.147446023298971
+  },
+  "Insomnia, Crown City": {
+   "dual": -0.287225702753006
+  },
+  "Ishgard, the Holy See": {
+   "one": -0.5532733752931942
+  },
+  "Lindblum, Industrial Regency": {
+   "one": -0.2534694029371663
+  },
+  "Midgar, City of Mako": {
+   "one": -0.2177501413256979
+  },
+  "Rabanastre, Royal City": {
+   "dual": -0.38714219256951377
+  },
+  "Sharlayan, Nation of Scholars": {
+   "dual": -0.24355714218806265
+  },
+  "Sidequest: Catch a Fish": {
+   "one": -0.3238191015425856
+  },
+  "Starting Town": {
+   "dual": 0.16951640609682844
+  },
+  "The Gold Saucer": {
+   "none": 0.05803896261998692
+  },
+  "Treno, Dark City": {
+   "dual": -0.011990144491775712
+  },
+  "Vector, Imperial Capital": {
+   "dual": 0.03087126888941283
+  },
+  "Windurst, Federation Center": {
+   "dual": 0.01614199093918449
+  },
+  "Zanarkand, Ancient Metropolis": {
+   "one": 0.07234890308441871
+  }
+ },
+ "FRA": {
+  "Fatehold Annex": {
+   "dual": 0.12302883275935675
+  },
+  "Innovative Commons": {
+   "dual": 0.21210278523538784
+  },
+  "Konstrari Annex": {
+   "dual": -0.03654949745556541
+  },
+  "Room of Refuge": {
+   "none": -0.1719650349316218
+  },
+  "Stingerquill Annex": {
+   "dual": -0.3096036474572881
+  },
+  "Theorist's Sanctum": {
+   "one": 1.05048409131754
+  },
+  "Theorix Annex": {
+   "dual": 0.18749212376551952
+  },
+  "Vigorbloom Annex": {
+   "dual": 0.047676695149678705
+  }
+ },
+ "HOB": {
+  "Elven Passage": {
+   "fetch": -0.18300861713433697
+  },
+  "Elvenking's Halls": {
+   "dual": -0.11644936840673559
+  },
+  "Goblin-town": {
+   "dual": -0.10469570165235324
+  },
+  "Hobbit Hole": {
+   "fetch": -0.027779526228231766
+  },
+  "Iron Hills": {
+   "dual": -0.05318108595268753
+  },
+  "Lake-town": {
+   "dual": -0.1264862622206279
+  },
+  "Mirkwood": {
+   "dual": 0.21374612221864428
+  },
+  "The Lonely Mountain": {
+   "one": 0.6519623431020249
+  }
+ },
+ "LTR": {
+  "Barad-d\u00fbr": {
+   "one": 0.4775108841199731
+  },
+  "Great Hall of the Citadel": {
+   "none": 0.821095923526062
+  },
+  "Minas Tirith": {
+   "one": 0.5701358203428812
+  },
+  "Mines of Moria": {
+   "one": 0.3741740411358979
+  },
+  "Rivendell": {
+   "one": 0.7590377507738002
+  },
+  "Shire Terrace": {
+   "fetch": -0.44289224340074407
+  },
+  "The Grey Havens": {
+   "dual": 0.02800190146433886
+  },
+  "The Shire": {
+   "one": 0.8380587907455559
+  }
+ },
+ "MSH": {
+  "A.I.M. Labs": {
+   "dual": 0.6862619114825284
+  },
+  "Avengers Hangar": {
+   "dual": -0.045059322699011486
+  },
+  "Avengers Tower": {
+   "none": 1.3292655440032592
+  },
+  "Baxter Building": {
+   "none": 0.09418957068433764
+  },
+  "Birnin Zana Plaza": {
+   "dual": 0.357312401141042
+  },
+  "Fisk Tower": {
+   "dual": -0.16297478179874733
+  },
+  "Stark Industries": {
+   "dual": 0.2620619105657144
+  },
+  "Surveillance Room": {
+   "dual": 0.2079594668558556
+  },
+  "Villainous Hideout": {
+   "none": 1.081513297039473
+  }
+ },
+ "NEO": {
+  "Bloodfell Caves": {
+   "dual": 0.09326655978563296
+  },
+  "Blossoming Sands": {
+   "dual": 0.12723550657596183
+  },
+  "Boseiju, Who Endures": {
+   "one": 0.9204120348630518
+  },
+  "Dismal Backwater": {
+   "dual": 0.20635540057708668
+  },
+  "Eiganjo, Seat of the Empire": {
+   "one": 1.0330602109467253
+  },
+  "Jungle Hollow": {
+   "dual": 0.2972456404116992
+  },
+  "Otawara, Soaring City": {
+   "one": 0.8395475057988485
+  },
+  "Roadside Reliquary": {
+   "none": 0.9019520149540239
+  },
+  "Rugged Highlands": {
+   "dual": 0.343669289802574
+  },
+  "Scoured Barrens": {
+   "dual": 0.3844925938383296
+  },
+  "Sokenzan, Crucible of Defiance": {
+   "one": 0.31120636539055635
+  },
+  "Swiftwater Cliffs": {
+   "dual": 0.21138539650380553
+  },
+  "Takenuma, Abandoned Mire": {
+   "one": -0.09912081443697413
+  },
+  "Thornwood Falls": {
+   "dual": 0.5476392358746288
+  },
+  "Tranquil Cove": {
+   "dual": 0.4779026182015723
+  },
+  "Uncharted Haven": {
+   "none": -0.43071700909489197
+  },
+  "Wind-Scarred Crag": {
+   "dual": -0.009410311252649767
+  }
+ },
+ "OTJ": {
+  "Abraded Bluffs": {
+   "dual": 0.6353050975398834,
+   "one": 0.12227135614343339
+  },
+  "Arid Archway": {
+   "none": -0.6904974835918796
+  },
+  "Bristling Backwoods": {
+   "dual": 0.8749749944783454,
+   "one": 0.4405839906448337
+  },
+  "Bucolic Ranch": {
+   "none": 0.3876463521211887
+  },
+  "Conduit Pylons": {
+   "dual": 0.2630260438480209
+  },
+  "Creosote Heath": {
+   "dual": 0.7929651559107985,
+   "one": 0.27279569730636777
+  },
+  "Eroded Canyon": {
+   "dual": 0.4532132803583012,
+   "one": 0.4853116712611364
+  },
+  "Festering Gulch": {
+   "dual": 0.7637946966520952,
+   "one": 0.7143553213256854
+  },
+  "Forlorn Flats": {
+   "dual": 0.7672141317494248,
+   "one": 0.7708150547814363
+  },
+  "Jagged Barrens": {
+   "dual": 0.3099219669267823,
+   "one": 0.4210919683453651
+  },
+  "Lonely Arroyo": {
+   "dual": 0.28251145013669704,
+   "one": 0.22597653668713957
+  },
+  "Lush Oasis": {
+   "dual": 0.4657196770582076,
+   "one": 0.597712390418104
+  },
+  "Mirage Mesa": {
+   "none": 0.09257189053251734
+  },
+  "Sandstorm Verge": {
+   "none": 0.4044378095064026
+  },
+  "Soured Springs": {
+   "dual": 0.8316322835185292,
+   "one": 0.7388839007776018
+  }
+ },
+ "SNC": {
+  "Botanical Plaza": {
+   "dual": 0.14574008473666444
+  },
+  "Brokers Hideout": {
+   "fetch": 0.6001375860004454
+  },
+  "Cabaretti Courtyard": {
+   "fetch": 0.5360063384141559
+  },
+  "Maestros Theater": {
+   "fetch": 0.420772560150878
+  },
+  "Obscura Storefront": {
+   "fetch": 0.43055969399652266
+  },
+  "Riveteers Overlook": {
+   "fetch": 0.3459356607711891
+  },
+  "Skybridge Towers": {
+   "dual": 0.17092498515532978
+  },
+  "Tramway Station": {
+   "dual": 0.0816473123534907
+  },
+  "Waterfront District": {
+   "dual": 0.01466138868962713
+  }
+ },
+ "SOS": {
+  "Fields of Strife": {
+   "dual": 0.3157235217947026
+  },
+  "Forum of Amity": {
+   "dual": 0.2981584799206857
+  },
+  "Great Hall of the Biblioplex": {
+   "none": 1.365931637785365
+  },
+  "Paradox Gardens": {
+   "dual": 0.10849675162475586
+  },
+  "Shattered Sanctum": {
+   "dual": 0.9305074265356941
+  },
+  "Spectacle Summit": {
+   "dual": 0.2418435004577244
+  },
+  "Sundown Pass": {
+   "dual": 0.6797695426048778
+  },
+  "Terramorphic Expanse": {
+   "fetch": -0.010464642165909949
+  },
+  "Titan's Grave": {
+   "dual": 0.3297977208116082
+  }
+ },
+ "TDM": {
+  "Wind-Scarred Crag": {
+   "dual": -0.0317554263879987
+  }
+ },
+ "TLA": {
+  "Abandoned Air Temple": {
+   "one": 2.1337269250809925
+  },
+  "Agna Qel'a": {
+   "one": 0.7269823233047631
+  },
+  "Airship Engine Room": {
+   "dual": 0.23848762184335898
+  },
+  "Boiling Rock Prison": {
+   "dual": 0.538130869454313
+  },
+  "Foggy Bottom Swamp": {
+   "dual": 0.10789173414393419
+  },
+  "Kyoshi Village": {
+   "dual": 0.1978078483318831
+  },
+  "Misty Palms Oasis": {
+   "dual": 0.3787565188393892
+  },
+  "North Pole Gates": {
+   "dual": -0.14395526306955897
+  },
+  "Realm of Koh": {
+   "one": 0.7273282666148859
+  },
+  "Rumble Arena": {
+   "dual": 0.5854101281588392
+  },
+  "Secret Tunnel": {
+   "none": 1.1009821772289885
+  },
+  "Serpent's Pass": {
+   "dual": 0.47255671591329185
+  },
+  "Sun-Blessed Peak": {
+   "dual": 0.53214294471188
+  }
+ },
+ "TMT": {
+  "Dimension X": {
+   "dual": 0.18500196102727318
+  },
+  "Escape Tunnel": {
+   "fetch": -0.14461361539924433
+  },
+  "Foot Headquarters": {
+   "dual": -0.09784467084342177
+  },
+  "TCRI Building": {
+   "dual": 0.1947919954272757
+  }
+ }
+}
