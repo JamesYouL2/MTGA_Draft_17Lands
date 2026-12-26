@@ -44,11 +44,15 @@ On the 17 sets, two-color decks without a splash:
    leaves out today's average credit for those lands, the new value replaces it. The credit becomes
    one number a kind; if lands of a kind differ beyond chance *and* the slope on IWD is 2 SEs
    from zero, it is the kind's mean plus that slope times the land's IWD over the kind's mean.
-2. **Advisor.** If a dual's interval, widened the same way, is below +0.15 points, deck value needs no
+2. **Advisor.** If a dual's interval, widened the same way, is below +0.20 points, deck value needs no
    land term: a dual isn't worth a playable (one SD of one card's win rate is about 0.65 points).
-   If it is above +0.15, a term with the measured value gets its own test. Otherwise undecided.
+   If it is above +0.20, a term with the measured value gets its own test. Otherwise undecided.
 3. **Re-read.** With a new credit, replacement value's stage 2 and the replacement level run are read
    again on their saved drafts, with their own rules and only the credit changed.
+
+**Amended 2026-12-26, before any of the 17 sets was read:** the user set the advisor's bar at 0.20
+points (it was 0.15). The re-read is also done with a flat +0.20 for every dual and fetch, as a second
+reading that decides nothing.
 
 Splash and three-color decks are reported; the deck score already prices their fixing.
 
