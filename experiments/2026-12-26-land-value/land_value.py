@@ -129,7 +129,7 @@ def main():
     ap.add_argument("--json", required=True)
     a = ap.parse_args()
     codes = a.only or sorted(f[:-4] for f in os.listdir(a.hands) if f.endswith(".npz"))
-    with ProcessPoolExecutor(3) as ex:
+    with ProcessPoolExecutor(2) as ex:
         sets = list(ex.map(one, [(c, a.hands, a.prep) for c in codes]))
     fresh = [s for s in sets if s["set"] not in a.pilot] or sets
     out = {"sets": sets, "summary": {}}

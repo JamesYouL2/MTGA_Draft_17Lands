@@ -34,14 +34,15 @@ def read(lines, lands):
     header = next(csv.reader([next(lines)]))
     col = {n: i for i, n in enumerate(header)}
     names = sorted(n[5:] for n in header if n.startswith("deck_") and (n[5:] in lands or n[5:].replace("Snow-Covered ", "") in BASICS))
-    where = {k: [col[f"{k}_{n}"] for n in names] for k in KINDS}
+    # NEO's and SNC's dumps have no tutored cards; nothing here needs them.
+    where = {k: [col.get(f"{k}_{n}") if k == "tutored" else col[f"{k}_{n}"] for n in names] for k in KINDS}
     rows = {k: [] for k in KINDS}
     meta, colors = [], []
     draft, build = col["draft_id"], col["build_index"]
     for line in lines:
         f = next(csv.reader([line])) if '"' in line else line.rstrip("\r\n").split(",")
         for k in KINDS:
-            rows[k].append(bytes(min(255, number(f[i])) for i in where[k]))
+            rows[k].append(bytes(min(255, number(f[i])) if i is not None else 0 for i in where[k]))
         key = int.from_bytes(hashlib.blake2b(f[draft].encode(), digest_size=7).digest(), "big")
         meta.append((key, number(f[build]), f[col["won"]] == "True", f[col["on_play"]] == "True",
                      number(f[col["num_mulligans"]]), number(f[col["num_turns"]]),

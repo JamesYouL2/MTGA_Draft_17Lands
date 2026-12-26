@@ -78,3 +78,10 @@ def test_recovers_a_known_value(early, late):
     assert abs(e["value"] - true) < 3 * np.hypot(e["se"], 0.06)
     if early and late(9) < 0:
         assert e["open"] > 3 * e["open_se"] and e["drawn"] < -3 * e["drawn_se"]
+
+
+def test_a_dump_without_tutored_cards():
+    head = ("draft_id,build_index,won,on_play,num_mulligans,num_turns,user_game_win_rate_bucket,main_colors,splash_colors,"
+            "deck_Plains,opening_hand_Plains,drawn_Plains")
+    d = hands.read([head + "\n", "abc,0,True,False,0,8,0.55,WU,,9,2,1\n"], CARDS)
+    assert d["tutored"].tolist() == [[0]] and d["deck"].tolist() == [[9]]
