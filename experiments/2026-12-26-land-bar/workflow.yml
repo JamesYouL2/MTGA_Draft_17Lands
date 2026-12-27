@@ -1,6 +1,7 @@
 # experiments/2026-12-26-land-bar/PROTOCOL.md: how much a land must add before the advisor
 # pays for it. Runs on a push that changes this file on exp/land-bar.
 name: Land bar
+# Second start: GitHub blocked Actions during run 52027734124, before any draft was finished.
 
 on:
   push:
