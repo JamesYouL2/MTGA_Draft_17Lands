@@ -73,7 +73,9 @@ is ported from this run.
   +1.16 and +0.62 in SNC on real games, with SEs near 0.2 (fewer games, and value to the deck counted twice).
 - The sets were chosen on their gains in these same games. That favors LTR a little in how well its fit predicts, but
   says nothing about picks.
-- A smoke run of 20 drafts a set with results dealt at random, to check that everything works.
+- A smoke run of 20 drafts a set with results dealt at random, to check that everything works (run 52386701158,
+  salt `smoke1`). It showed how the arms' decks differ on average, such as creature counts, but no real reading.
+  Nothing in the plan was changed after it.
 
 ## Limits
 

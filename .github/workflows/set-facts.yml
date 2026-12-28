@@ -17,9 +17,9 @@ defaults:
 
 env:
   APP_SHA: 12fe15edb579d24976a7e6562be7aa84594155b7
-  SMOKE: "--smoke"  # deals the results at random; empty for the real run
-  DRAFTS: "20"
-  SALT: smoke1
+  SMOKE: ""        # "--smoke" deals the results at random (run 52386701158)
+  DRAFTS: "1000"
+  SALT: setfacts1
   PARTS: "20"       # 5 blocks of 4
   PYTHONHASHSEED: "0"
   POETRY_REQUESTS_TIMEOUT: "90"
