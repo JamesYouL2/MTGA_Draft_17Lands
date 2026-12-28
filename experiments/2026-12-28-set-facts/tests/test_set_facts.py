@@ -64,7 +64,7 @@ def result(ship, gen, bare=None, se=0.05):
             "without players": {g: {P.SHIP: [ship if bare is None else bare, se]} for g in P.GRADERS}}
 
 
-@pytest.mark.parametrize("ltr,snc,eoe,want", [
+@pytest.mark.parametrize("ltr,neo,eoe,want", [
     ((0.8, 0.4), (0.6, 0.3), (0.3, 0.0), "WORKS"),
     ((0.8, 0.4, 0.0), (0.6, 0.3), (0.3, 0.0), "WORKS, WEAKLY"),
     ((0.8, 0.4, 1.7), (0.6, 0.3), (0.3, 0.0), "WORKS, WEAKLY"),
@@ -73,8 +73,8 @@ def result(ship, gen, bare=None, se=0.05):
     ((0.8, 0.02), (0.6, 0.3), (0.3, 0.0), "DROP IT"),
     ((0.1, 0.4), (0.6, 0.3), (0.3, 0.0), "DROP IT"),
 ])
-def test_verdict(ltr, snc, eoe, want):
-    assert P.verdict({"LTR": result(*ltr), "SNC": result(*snc), "EOE": result(*eoe)})[0] == want
+def test_verdict(ltr, neo, eoe, want):
+    assert P.verdict({"LTR": result(*ltr), "NEO": result(*neo), "EOE": result(*eoe)})[0] == want
 
 
 def test_the_general_arm_reads_a_deck_as_judge_c_does():

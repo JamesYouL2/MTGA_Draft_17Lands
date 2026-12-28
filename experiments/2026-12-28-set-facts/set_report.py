@@ -1,6 +1,6 @@
 """The verdict (PROTOCOL.md).
 
-    python set_report.py read/ --sets LTR SNC EOE --drafts 1000 --json out/report.json
+    python set_report.py read/ --sets LTR NEO EOE --drafts 1000 --json out/report.json
 
 Exit 1 if a check (R0) fails: then no reading is shown.
 """
@@ -12,7 +12,7 @@ import math
 import os
 import sys
 
-FIRST, SECOND, LOW = "LTR", "SNC", "EOE"
+FIRST, SECOND, LOW = "LTR", "NEO", "EOE"  # NEO for SNC: the protocol's amendment
 GRADERS = ("facts", "names")
 SHIP, GEN = "set-facts - shipped", "set-facts - general"
 GAIN, OVER = 0.30, 0.15   # over the shipped advisor; over the general score

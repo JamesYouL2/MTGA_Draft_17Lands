@@ -89,3 +89,20 @@ is ported from this run.
 
 `arms.py`, `games_fit.py`, `set_read.py`, `set_report.py`, `tests/`, `workflow.yml` (copied to
 `.github/workflows/set-facts.yml`). The drafting is `Tools/Experiments/lab.py`.
+
+## Amendment, 2026-12-28, before any reading of set-facts or general was seen
+
+Run 52388754246 failed R0, so its report showed no reading. Only the checks and gihwr-only's readings were then looked
+at. LTR and EOE pass every check. SNC fails two:
+
+- **The names grader can't see a bad advisor there.** gihwr-only less shipped reads +0.01 (0.28), against -1.78 (0.15)
+  in LTR and -2.32 (0.33) in EOE. gihwr-only drafts 3.4 colors a deck in SNC. A likely reason is that a three-color set
+  forgives this, but that wasn't tested. Whatever the reason, this grader can't confirm anything in SNC.
+- 95.9% of its drafts are read, under 97%. The other 41 have picks missing from the dump, so no arm can draft them.
+
+**NEO takes SNC's place.** It has the next largest gain from refitting the facts (+7.5, after LTR's +9.2 and SNC's
++7.9) and 134,000 decks. Its sample is drawn the same way (1,000 drafts, salt `setfacts1`). LTR and EOE aren't run
+again. The checks, the bars and the verdict's rule stay as registered, with NEO for SNC. SNC's readings of set-facts and
+general stay unread and count for nothing.
+
+If NEO fails a check too, the experiment ends without a verdict. No other set is tried.

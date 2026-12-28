@@ -15,7 +15,7 @@ KIT = os.path.join(HERE, "..", "..", "Tools", "Experiments")
 sys.path.insert(0, KIT)
 from experiment import Arm, Experiment, Rule, Variant  # noqa: E402
 
-SETS = ("LTR", "SNC", "EOE")
+SETS = ("LTR", "SNC", "EOE", "NEO")
 DRAFTS = 1000
 READERS = {}
 

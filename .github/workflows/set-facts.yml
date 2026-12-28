@@ -25,7 +25,8 @@ env:
   POETRY_REQUESTS_TIMEOUT: "90"
   N: experiments/2026-12-28-set-facts
   K: Tools/Experiments
-  SETS: LTR SNC EOE
+  SETS: LTR NEO EOE
+  FIRST_RUN: "52388754246"  # LTR and EOE; NEO replaces SNC (the protocol's amendment)
   SNC_DATA: https://raw.githubusercontent.com/JamesYouL2/MTGA_Draft_17Lands/792ae333b2fba71eaa47269b8c416e9c4770087b/experiments/2026-11-15-flag-snc-ktk/datasets/SNC.json.gz
 
 jobs:
@@ -35,7 +36,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       matrix:
-        set: ["LTR", "SNC", "EOE"]
+        set: ["NEO"]
     env:
       SET: ${{ matrix.set }}
     steps:
@@ -88,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: ["LTR", "SNC", "EOE"]
+        set: ["NEO"]
         block: [0, 1, 2, 3, 4]
     env:
       SET: ${{ matrix.set }}
@@ -133,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: ["LTR", "SNC", "EOE"]
+        set: ["NEO"]
     env:
       SET: ${{ matrix.set }}
     steps:
@@ -178,6 +179,12 @@ jobs:
           pattern: read-*
           path: read
           merge-multiple: true
+      - name: LTR and EOE, from the first run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for s in LTR EOE; do gh run download "$FIRST_RUN" -R "$GITHUB_REPOSITORY" -n "read-$s" -D "read/$s"; done
+          find read -name '*.json'
       - name: Checks, readings, verdict
         run: |
           mkdir -p out
