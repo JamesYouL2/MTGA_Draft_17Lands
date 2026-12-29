@@ -50,7 +50,8 @@ made the deck 35% of the time, rares over better cards 43%, the usual card 89%.
 | an equal or better card, same colors (not a mistake) | 0.18 | 0.69 |
 
 The advisor avoids most of these mistakes. The exception is the known one: it leaves its colors in pack 1 twice as often as
-strong players do. `exp/lean-and-rarity` tests a fix.
+strong players do. **Tested since, on `exp/lean-and-rarity`: making it stay does not help** (-0.15 (0.03) and -0.04 (0.04) points on real
+results). So for the advisor this is a difference from players, not a mistake.
 
 ## Limits
 
