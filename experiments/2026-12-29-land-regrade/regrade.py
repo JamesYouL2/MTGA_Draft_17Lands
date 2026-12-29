@@ -31,6 +31,10 @@ def main(s, sim, head, base, out):
             own[h, r["land"].split(" // ")[0], r["kind"]] = pr + k * (r["value"] - pr)
     decks = {}
     for a in (head, base):
+        if sim.endswith("fetch"):       # lab.py's builds, and the standout run's shipped decks for "base"
+            for p in glob.glob(f"{DL}/graded-{s}-*/*.gz" if a == "base" else f"{sim}/{a}-*.gz"):
+                for u, d in lab.read(p)["units"].items(): decks.setdefault(u, {})[a] = d["shipped" if a == "base" else a]
+            continue
         for p in glob.glob(f"{sim}/sim-{s}-*/{s}-{a}-[0-9]*.json"):
             for d in json.load(open(p))["drafts"]:
                 if d.get("sim"): decks.setdefault(d["id"], {})[a] = {"cards": packed(d["sim"]["cards"])}

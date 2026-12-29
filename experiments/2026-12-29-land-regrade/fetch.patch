@@ -1,0 +1,25 @@
+--- a/src/advisor/land_value.py
++++ b/src/advisor/land_value.py
+@@ -23,6 +23,10 @@
+     2: (0.177, 0.114, 0.74),
+ }
+ ORDINARY_LAND_POINTS = 0.20
++# A land that fetches one of three named basics, in a deck of two of those colors
++# (SNC's five, branch exp/land-regrade). It measured 0.77 in both halves of SNC's games,
++# pulled a little toward other fetches because it is one set.
++THREE_COLOR_FETCH_POINTS = 0.70
+ 
+ _BASIC_TYPES = {"Plains": "W", "Island": "U", "Swamp": "B", "Mountain": "R", "Forest": "G"}
+ 
+@@ -42,7 +46,10 @@
+     makes, fetches = _land_colors(card)
+     useful = makes & set(colors)
+     if fetches:
+-        return 0.0  # lands that fetch a basic add 0.13 points whatever their IWD
++        # Lands that fetch any basic add 0.13 points whatever their IWD.
++        if len(makes) == 3 and len(useful) >= 2:
++            return THREE_COLOR_FETCH_POINTS - ORDINARY_LAND_POINTS
++        return 0.0
+     if makes and not useful:
+         return 0.0  # its colors are of no use here; a colorless land has none to waste
+     if len(colors) < 2:
