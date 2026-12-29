@@ -1,0 +1,119 @@
+# experiments/2026-12-28-blind-spots/PROTOCOL.md. Runs on a push that changes this file on exp/blind-spots.
+name: Blind spots
+
+on:
+  push:
+    branches: [exp/blind-spots]
+    paths: [.github/workflows/blind-spots.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  MAIN_SHA: 12fe15edb579d24976a7e6562be7aa84594155b7
+  LANDS_SHA: dcb11120b1b6928076674458d4b2d179fa768141  # feat/strong-lands, PR #340
+  DRAFTS: "2500"   # about a fifth are by strong players
+  STRONG: "300"
+  SALT: blind1
+  PYTHONHASHSEED: "0"
+  POETRY_REQUESTS_TIMEOUT: "90"
+  B: Tools/BlindSpots
+  SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
+  OLD_DATA: https://raw.githubusercontent.com/JamesYouL2/MTGA_Draft_17Lands/792ae333b2fba71eaa47269b8c416e9c4770087b/experiments/2026-11-15-flag-snc-ktk/datasets
+
+jobs:
+  set:
+    name: ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.MAIN_SHA }}
+          path: copies/main
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.LANDS_SHA }}
+          path: copies/lands
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --retries 10 --timeout 60 poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: for i in 1 2 3; do poetry run pip install --retries 10 --timeout 60 pyarrow==27.0.0 && break || sleep 30; done
+      - run: poetry run python -m pytest -q $B/tests
+      - name: Sample drafts and build the two rating halves
+        run: |
+          at=https://data.17landscapes.com/analysis_data
+          get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "$2"; }
+          get drafts.csv.gz "$at/draft_data/draft_data_public.$SET.PremierDraft.csv.gz" & a=$!
+          get games.csv.gz "$at/game_data/game_data_public.$SET.PremierDraft.csv.gz" & b=$!
+          wait $a; wait $b
+          url="https://unrealities.github.io/MTGA_Draft_17Lands/${SET}_PremierDraft_All_Data.json.gz"
+          case "$SET" in SNC|KTK) url="$OLD_DATA/$SET.json.gz";; esac
+          get dataset.json.gz "$url"
+          poetry run python Tools/AdvisorReplay/sample.py --dump drafts.csv.gz --drafts "$DRAFTS" --salt "$SALT" --out drafts.json.gz & a=$!
+          poetry run python Tools/Experiments/ratings.py --games games.csv.gz --dataset dataset.json.gz --out ratings_a.json.gz ratings_b.json.gz & b=$!
+          wait $a; wait $b
+      - name: Scan the picks with both versions
+        run: |
+          part() {
+            for v in main lands; do
+              poetry run python $B/scan.py --src "copies/$v" --drafts drafts.json.gz --dataset ratings_a.json.gz --label "$v" \
+                --most "$STRONG" --part "$1" --parts 4 --out "scans/$v-$1.json"
+            done
+          }
+          export -f part
+          seq 0 3 | xargs -P 4 -I{} bash -eo pipefail -c 'part {}'
+      - name: Read the luck of the draw
+        run: |
+          poetry run python $B/read_set.py --set "$SET" --games games.csv.gz --draft-dump drafts.csv.gz --dataset dataset.json.gz \
+            --main scans/main-*.json --lands scans/lands-*.json --out "read/$SET.json" > read.log
+          echo "$SET read"   # its readings are shown only if every check passes
+      - uses: actions/upload-artifact@v4
+        with:
+          name: read-${{ matrix.set }}
+          path: |
+            read/
+            scans/
+
+  report:
+    needs: set
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --retries 10 --timeout 60 numpy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: read-*
+          path: all
+      - run: |
+          mkdir -p read out
+          find all -path '*/read/*.json' -exec cp {} read/ \;
+          ls read
+          status=0
+          python $B/spots_report.py read --sets $SETS --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: blind-spots-report
+          path: out/
