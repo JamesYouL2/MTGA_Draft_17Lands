@@ -48,7 +48,8 @@ def dataset_names(counts, data):
     names = DumpNames((face, face) for face in faces)
     for cards in counts.values():
         for raw in list(cards):
-            name = names.get(raw, raw)
+            # Most dumps name a split card by its front face; DSK's give rooms in full.
+            name = names.get(raw) or names.get(raw.split(" // ")[0], raw)
             if name != raw:
                 moved = cards.pop(raw)
                 if name in cards:

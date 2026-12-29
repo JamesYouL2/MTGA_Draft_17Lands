@@ -279,3 +279,11 @@ def test_example_leaves_out_an_empty_build_list(app, monkeypatch):
 
     monkeypatch.setattr(app, "builds", lambda pool: [])
     assert not best_by_c_plus(app, [])
+
+
+def test_a_card_the_dump_names_in_full_keeps_its_games():
+    import ratings
+
+    data = {"card_ratings": {"1": {"name": "Hall // Attic"}, "2": {"name": "Bear"}}}
+    assert ratings.dataset_names({"All Decks": {"Hall // Attic": [3, 2, 1, 1], "Bear": [1, 1, 1, 1]}}, data) == {
+        "All Decks": {"Hall": [3, 2, 1, 1], "Bear": [1, 1, 1, 1]}}
