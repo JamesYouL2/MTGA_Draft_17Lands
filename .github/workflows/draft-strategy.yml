@@ -1,0 +1,47 @@
+# experiments/2026-12-29-draft-strategy. Runs on a push that changes this file on exp/draft-strategy.
+name: Draft strategy data
+
+on:
+  push:
+    branches: [exp/draft-strategy]
+    paths: [.github/workflows/draft-strategy.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+jobs:
+  set:
+    name: ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --retries 10 --timeout 60 numpy pyarrow==27.0.0
+      - run: |
+          at=https://data.17landscapes.com/analysis_data
+          get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "$2"; }
+          get drafts.csv.gz "$at/draft_data/draft_data_public.$SET.PremierDraft.csv.gz" & a=$!
+          get games.csv.gz "$at/game_data/game_data_public.$SET.PremierDraft.csv.gz" & b=$!
+          wait $a; wait $b
+          python experiments/2026-12-29-draft-strategy/extract.py --drafts drafts.csv.gz --games games.csv.gz \
+            --half-from Tools/Experiments --out "$SET.npz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: strategy-${{ matrix.set }}
+          path: ${{ matrix.set }}.npz
+          compression-level: 0
+          retention-days: 30
