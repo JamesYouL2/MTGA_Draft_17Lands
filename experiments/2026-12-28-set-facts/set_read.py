@@ -174,7 +174,7 @@ def main(argv=None):
         z = []
         for i in range(args.deals if kind == "facts" else args.deals // 4):
             for u in (1, 2):
-                m = (X["set-facts"] - X["shipped"])[at == u].mean(axis=0)
+                m = (X[PAIRS[0][0]] - X[PAIRS[0][1]])[at == u].mean(axis=0)
                 b, V, _ = D.fit(3 - u, v.X, ridge[3 - u], cells=D.dealt(3 - u, 100 + i))
                 z.append(float(m @ b[:k] / np.sqrt(m @ V @ m)))
         out["deals"][kind] = z
