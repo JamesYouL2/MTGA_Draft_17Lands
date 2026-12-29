@@ -1,6 +1,8 @@
 """Strong players' picks against the grain, what others would take, and what it cost.
 
-    python mistakes.py SET dataset.json.gz SET.npz out.json
+    python mistakes.py SET dataset.json.gz SET.npz out.json [more]
+
+"more": only the checks added after the first readings. Fits are kept next to the output.
 """
 
 import gzip
@@ -35,19 +37,27 @@ def roles(names, dataset):
     return out
 
 
-def main(s, dataset, path, dest):
+def fitted(n, d, train, dest, s, h):
+    at = os.path.join(os.path.dirname(os.path.abspath(dest)), "..", "fits", f"{s}-{h}.npy")
+    if not os.path.exists(at):
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        np.save(at, M.fit(n, M.spots(d, train)))
+    return np.load(at)
+
+
+def main(s, dataset, path, dest, more_only=False):
     d = C.load(path, dataset)
     n, col, land = len(d["names"]), d["col"], d["land"]
     role = roles(d["names"], dataset)
     fix = np.array(json.load(open(os.path.join(HERE, "correction.json")))["points"][s])
-    kind_of = np.column_stack([col & (col.sum(1) == 1)[:, None], col.sum(1) > 1, d["rare"] == 1, d["rare"] == 2])
+    kind_of = np.column_stack([col & (col.sum(1) == 1)[:, None], col.sum(1) > 1, d["rare"] == 1, d["rare"] == 2]).astype(float)
     strong = np.flatnonzero(d["ok"] & d["strong"])
     out, spots, examples = {"read": {}, "count": {}}, [], []
     for h in (0, 1):
         rng = np.random.default_rng(h)
         train = rng.permutation(strong[d["half"][strong] != h])[:TRAIN]
         at = strong[d["half"][strong] == h]
-        b = M.fit(n, M.spots(d, train))
+        b = fitted(n, d, train, dest, s, h)
         S = M.spots(d, at)
         p = M.score(b, n, S)
         pk, t, match, inside, nc, st, where, who = S
@@ -119,6 +129,37 @@ def main(s, dataset, path, dest):
             put(f"{name}: worse by GIH WR", -gap[f].mean())
             put(f"{name}: others would take", pa[f].mean())
 
+        if more_only:
+            # Two clear colors: they hold 85% of the pool's weight and the second has a quarter of it; from pack 1 pick 7 on.
+            clear = (where >= 6) & (srt[:, 0] + srt[:, 1] >= 0.85 * po.sum(1)) & (srt[:, 1] >= 0.25 * po.sum(1))
+            one_a, one_t = col[a].sum(1) == 1, col[t].sum(1) == 1
+            sp = ~land[t] & ~land[a]
+            base_usual = usual
+            for w, (x, y) in {"": (0, 45), ", P1": (0, 15), ", P2": (15, 30), ", P3": (30, 45)}.items():
+                z = clear & sp & (where >= x) & (where < y)
+                usual = base_usual & z & one_a & ina
+                cost(f"clear colors: left them{w}", odd & z & (k == 2) & one_a & one_t)
+                usual = base_usual & z & one_a & ~ina
+                cost(f"clear colors: stayed{w}", odd & z & (k == 3) & one_a)
+                usual = base_usual & z & ina
+                cost(f"clear colors: same colors, worse by 1+{w}", odd & z & (k >= 4) & (gap <= -1))
+                cost(f"clear colors: same colors, level or better{w}", odd & z & (k >= 4) & (gap > -1))
+            usual = base_usual
+            for lo, hi in ((-99, -3), (-3, -1), (-1, 1), (1, 99)):
+                cost(f"clear colors: left them, {lo} to {hi}", odd & clear & sp & (k == 2) & one_t & (gap >= lo) & (gap < hi))
+            fits_in = intk & (col[t].sum(1) > 1)
+            tl = odd & (k == 0)
+            cost("took a land: a dual in both colors", tl & fits_in)
+            cost("took a land: other colors", tl & ~fits_in & (col[t].sum(1) > 0))
+            cost("took a land: colorless", tl & (col[t].sum(1) == 0))
+            rarer = odd & sp & (d["rare"][t] == 2) & (d["rare"][a] < 2)
+            cost("any colors: a rare over a better common or uncommon", rarer & (gap <= -1))
+            cost("any colors: a rare over a level or worse one", rarer & (gap > -1))
+            for i, name in enumerate(KINDS[:6]):
+                f = odd & (k == i)
+                for lab, m in (("ended in the deck", played), ("never played", ~played)):
+                    cost(f"{name}, {lab}", f & m)
+            continue
         cost("all", odd)
         cost("all, 70%+ would agree", odd & (pa >= 0.7))
         for w, (x, y) in WHEN.items():
@@ -172,4 +213,4 @@ def main(s, dataset, path, dest):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:5], more_only=len(sys.argv) > 5)

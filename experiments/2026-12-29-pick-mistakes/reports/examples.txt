@@ -1,0 +1,54 @@
+BLB P1p7 weaker card, same colors | in BU | took Gossip's Talent (1.8%) not Savor (83%) | -10.0 | played | UB 4-2
+BLB P2p1 a rare | in BU | took Stormsplitter (0.2%) not Wick's Patrol (89%) | -14.6 | played | UR 7-2
+BLB P2p2 a rare | in GB | took Stormsplitter (0.8%) not Bark-Knuckle Boxer (81%) | -11.0 | never played | BG 6-3
+BLB P3p1 a rare | in BW | took Artist's Talent (0.2%) not Hop to It (90%) | -11.1 | never played | WB 1-3
+BLB P3p1 weaker card, same colors | in BU | took Nightwhorl Hermit (0.1%) not Thought-Stalker Warlock (96%) | -10.9 | played | UB 5-3
+BLB P3p8 left the colors | in BG | took Hoarder's Overflow (0.1%) not Hazel's Nocturne (93%) | -9.9 | never played | BG 7-1
+BLB P3p8 left the colors | in GW | took Hoarder's Overflow (0.0%) not Bakersbane Duo (92%) | -11.0 | never played | WG 3-3
+BLB P3p8 weaker card, same colors | in BU | took Gossip's Talent (1.3%) not Downwind Ambusher (87%) | -10.9 | played | UB 2-1
+BLB P3p9 left the colors | in GU | took Hoarder's Overflow (0.6%) not Lightshell Duo (89%) | -8.7 | never played | UG 7-1
+DSK P1p8 left the colors | in RU | took Balemurk Leech (0.1%) not Scorching Dragonfire (81%) | -6.6 | played | UBR 1-3
+DSK P1p9 left the colors | in WU | took Cackling Slasher (0.3%) not Tunnel Surveyor (94%) | -8.5 | never played | WU 2-3
+DSK P2p4 left the colors | in UW | took Withering Torment (0.7%) not Sheltered by Ghosts (96%) | -7.7 | played | WUB 7-1
+DSK P3p2 a rare | in WG | took Dazzling Theater // Prop Room (2.1%) not Trapped in the Screen (90%) | -14.4 | played | WG 2-3
+DSK P3p2 weaker card, same colors | in GW | took Greenhouse // Rickety Gazebo (1.1%) not Optimistic Scavenger (85%) | -11.4 | played | WBG 4-3
+DSK P3p3 a rare | in GW | took Dazzling Theater // Prop Room (0.4%) not Under the Skin (93%) | -16.7 | never played | WG 1-3
+DSK P3p4 weaker card, same colors | in GW | took Unwanted Remake (0.3%) not Under the Skin (97%) | -11.4 | never played | WG 3-3
+DSK P3p4 weaker card, same colors | in UB | took Balemurk Leech (0.3%) not Unnerving Grasp (90%) | -10.3 | played | UB 4-3
+DSK P3p6 a rare | in WR | took Doomsday Excruciator (0.0%) not Optimistic Scavenger (98%) | -14.1 | never played | WR 2-0
+FDN P2p9 a rare | in UB | took Thousand-Year Storm (1.5%) not Refute (98%) | -15.6 | never played | UB 7-2
+FDN P3p2 weaker card, same colors | in RB | took Boltwave (0.6%) not Bake into a Pie (92%) | -13.6 | never played | BR 7-1
+FDN P3p5 weaker card, same colors | in RB | took Boltwave (2.5%) not Burglar Rat (82%) | -11.5 | played | BR 0-3
+FDN P3p6 weaker card, same colors | in RB | took Boltwave (0.6%) not Stab (94%) | -13.0 | never played | BR 7-2
+FDN P3p7 a rare | in BU | took Thousand-Year Storm (1.2%) not Refute (86%) | -15.6 | never played | UB 3-3
+FDN P3p9 a rare | in GB | took Thousand-Year Storm (0.3%) not Arbiter of Woe (95%) | -16.5 | never played | BG 3-3
+FDN P3p9 left the colors | in BG | took Boltwave (0.2%) not Soul-Shackled Zombie (94%) | -9.9 | never played | BG 6-3
+FDN P3p9 left the colors | in UB | took Boltwave (0.1%) not Lightshell Duo (83%) | -10.9 | never played | UB 1-1
+FDN P3p9 left the colors | in WU | took Boltwave (0.1%) not Squad Rallier (94%) | -10.4 | never played | WU 7-2
+FIN P1p9 left the colors | in WR | took Galuf's Final Act (0.7%) not Blazing Bomb (81%) | -8.9 | never played | WG 5-3
+FIN P2p1 left the colors | in BG | took Red Mage's Rapier (0.0%) not Summon: Fenrir (89%) | -9.9 | played | BR 2-3
+FIN P2p7 weaker card, same colors | in WB | took Shambling Cie'th (1.7%) not Delivery Moogle (87%) | -8.9 | played | WB 1-3
+FIN P2p8 a rare | in UW | took The Fire Crystal (0.6%) not Sidequest: Card Collection (93%) | -11.4 | never played | WU 7-2
+FIN P3p2 left the colors | in BW | took Mysidian Elder (0.0%) not Dragoon's Lance (86%) | -8.7 | played | BR 5-3
+FIN P3p3 a rare | in WB | took Noctis, Prince of Lucis (0.4%) not White Auracite (94%) | -10.2 | never played | WB 4-3
+FIN P3p4 a rare | in GU | took Vaan, Street Thief (0.1%) not Sazh's Chocobo (82%) | -11.4 | never played | UG 0-0
+FIN P3p5 weaker card, same colors | in WG | took Galuf's Final Act (1.0%) not Town Greeter (83%) | -11.1 | never played | WG 7-1
+FIN P3p9 weaker card, same colors | in UG | took Loporrit Scout (1.2%) not Sidequest: Card Collection (87%) | -9.0 | never played | UG 1-3
+NEO P1p8 left the colors | in WB | took Awakened Awareness (0.3%) not Imperial Oath (86%) | -9.9 | never played | UB 2-3
+NEO P2p2 left the colors | in UB | took Ancestral Katana (0.0%) not The Long Reach of Night (84%) | -10.0 | never played | UB 0-3
+NEO P2p3 a rare | in BU | took Isshin, Two Heavens as One (0.3%) not Life of Toshiro Umezawa (99%) | -13.3 | played | UB 0-1
+NEO P3p1 a rare | in BW | took Isshin, Two Heavens as One (1.1%) not Okiba Reckoner Raid (87%) | -10.8 | never played | WB 2-3
+NEO P3p1 weaker card, same colors | in BR | took Dragonspark Reactor (2.1%) not Life of Toshiro Umezawa (89%) | -12.9 | played | BR 5-3
+NEO P3p2 a rare | in BG | took Hidetsugu Consumes All (1.4%) not Okiba Reckoner Raid (84%) | -10.5 | never played | BG 0-3
+NEO P3p2 weaker card, same colors | in UB | took Malicious Malfunction (0.4%) not Life of Toshiro Umezawa (96%) | -12.4 | played | UB 3-3
+NEO P3p3 weaker card, same colors | in BU | took Reality Heist (0.2%) not Life of Toshiro Umezawa (96%) | -12.9 | played | UB 3-3
+NEO P3p7 left the colors | in BG | took Go-Shintai of Ancient Wars (0.4%) not Okiba Reckoner Raid (93%) | -9.2 | played | BG 1-3
+TDM P1p9 weaker card, same colors | in WB | took Cruel Truths (1.7%) not Fortress Kin-Guard (89%) | -7.6 | never played | WB 4-1
+TDM P2p1 a rare | in WU | took Glacierwood Siege (0.4%) not Sunpearl Kirin (85%) | -5.6 | played | WUR 7-2
+TDM P2p2 a rare | in GB | took Sidisi, Regent of the Mire (1.5%) not Traveling Botanist (83%) | -5.9 | played | WBG 0-3
+TDM P2p5 weaker card, same colors | in GU | took Rainveil Rejuvenator (2.8%) not Sibsig Appraiser (86%) | -8.6 | played | URG 1-0
+TDM P2p9 weaker card, same colors | in UG | took Heritage Reclamation (0.5%) not Dispelling Exhale (82%) | -7.8 | played | UBG 7-2
+TDM P3p1 a rare | in BG | took Smile at Death (0.7%) not Disruptive Stormbrood (93%) | -6.9 | played | WBG 3-3
+TDM P3p3 left the colors | in WB | took Abzan Monument (1.3%) not Rally the Monastery (92%) | -5.5 | never played | WB 2-0
+TDM P3p8 left the colors | in UG | took Adorned Crocodile (0.2%) not Dispelling Exhale (83%) | -5.5 | never played | UG 4-1
+TDM P3p9 left the colors | in UG | took Adorned Crocodile (0.1%) not Wingblade Disciple (94%) | -5.2 | played | UBG 7-2
