@@ -84,6 +84,15 @@ def test_predicted_worth_follows_the_kinds_and_shrinks_noise():
     assert 0.5 < np.std(z) < 1.4
 
 
+def test_a_kind_with_no_spell_read_gets_no_credit():
+    rng = np.random.default_rng(2)
+    X = np.column_stack([np.ones(60), rng.normal(size=60), np.r_[np.zeros(50), np.ones(10)]])
+    v, C = 0.4 * X[:50, 1] + rng.normal(0, 0.1, 50), np.diag(np.full(50, 0.01))
+    worth, V, g = R.predicted(None, v, C, X, np.arange(50))
+    assert g[2] == pytest.approx(0, abs=1e-9) and np.isfinite(V).all()
+    assert worth[50:] == pytest.approx(g[0] + g[1] * X[50:, 1])
+
+
 @pytest.mark.parametrize("first,names,want", [
     ((0.5, 0.1), (0.35, 0.1), "WORKS"), ((0.5, 0.1), (0.28, 0.1), "NOT SETTLED"), ((0.5, 0.1), (0.35, 0.2), "NOT SETTLED"),
     ((0.5, 0.1), (0.0, 0.1), "DROP IT"), ((0.1, 0.05), (0.5, 0.1), "DROP IT")])

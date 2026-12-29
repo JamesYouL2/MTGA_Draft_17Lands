@@ -50,7 +50,8 @@ def predicted(names, v, C, X, at):
     se2, tau2, x = np.diag(C).astype(float), 0.0, X[at]
     for _ in range(100):
         w = 1 / (se2 + tau2)
-        G = np.linalg.solve(x.T @ (x * w[:, None]), (x * w[:, None]).T)
+        # pinv: a kind with no spell read (rares in small sets) gets no credit of its own
+        G = np.linalg.pinv(x.T @ (x * w[:, None]), hermitian=True) @ (x * w[:, None]).T
         r = v - x @ (G @ v)
         new = max(0.0, tau2 + ((w * r * r).sum() - (len(v) - x.shape[1])) / w.sum())
         if abs(new - tau2) < 1e-9:

@@ -88,3 +88,10 @@ alone by 2 SEs on names. Nothing is ported from this run directly.
 
 `arms.py`, `arms_kinds.py`, `correction.json`, `make_correction.py`, `calibrate.py`, `luck_fit.py`, `lean_read.py`,
 `lean_report.py`, `tests/`. The workflow is `.github/workflows/lean-and-rarity.yml`.
+
+## Amendment 1 (2026-12-29, before any reading was seen)
+
+Run 52448928505 drafted and graded everything, but the reading step stopped in KTK and TMT and no report was made. No rare had
+enough copies there to be read by the luck of the draw, so the luck grader's fit had an empty column. It now uses a
+pseudo-inverse: such a kind gets no credit of its own, which works against "correct" in those sets. Where every kind is read,
+the numbers don't change. KTK and TMT are read again from the run's own files; the other 17 readings are the run's.
