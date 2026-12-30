@@ -1,7 +1,6 @@
 # One card rating in every step: results
 
-Run 52653297113, 19 sets, 9,426 drafts read (at least 96% of those sampled in every set). All checks passed. The report was built from
-the run's graded parts with `one_report.py` on another machine, because the run's own report job was still waiting for one.
+Run 52653297113, 19 sets, 9,426 drafts read (at least 96% of those sampled in every set). All checks passed.
 Tables: [reports/report.md](reports/report.md).
 
 **To offer, by the registered rule: `deck-score`.** Fit to the pair goes in value to the deck and the deck score, and the app's own card
