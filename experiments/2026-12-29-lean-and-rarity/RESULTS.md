@@ -41,3 +41,8 @@ standing out in the pack.
 - Drafters chose their decks, so facts and names aren't experiments. Luck is close to one, but was used to learn the correction, in
   other sets.
 - A port would learn the correction from all 19 sets. A set not among them is the case tested here.
+
+## Correction (2026-12-30)
+
+The luck reading for color and rarity, +0.42, was too generous: it is +0.17 (0.13) on these same drafts once a card's fit to the deck's
+color pair is counted. See [the combined run](../2026-12-29-combined-rating/RESULTS.md).
