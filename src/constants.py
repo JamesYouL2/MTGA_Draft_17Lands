@@ -32,9 +32,9 @@ def get_resource_dir():
 BASE_DIR = get_base_dir()
 RESOURCE_DIR = get_resource_dir()
 
-APPLICATION_VERSION = "4.40"
+APPLICATION_VERSION = "4.41"
 OLD_APPLICATION_VERSION = "4.22"
-PREVIOUS_APPLICATION_VERSION = "0439"
+PREVIOUS_APPLICATION_VERSION = "0440"
 
 FONT_SANS_SERIF = "Arial"
 FONT_MONO_SPACE = "Courier"
@@ -114,6 +114,10 @@ DATA_FIELD_ATA = "ata"
 # The advisor's estimate for a card 17Lands shows no win rate for yet. Not a
 # 17Lands number: read it with card_utils.overall_win_rate, never display it.
 DATA_FIELD_GIHWR_ESTIMATE = "gihwr_estimate"
+# How much better a card does in a color pair than the pair's cards do on
+# average, next to the pair's 17Lands numbers. Not one of them: read it with
+# card_utils.pair_fit, never display it.
+DATA_FIELD_PAIR_FIT = "pair_fit"
 DATA_FIELD_NGP = "ngp"
 DATA_FIELD_NGOH = "ngoh"
 DATA_FIELD_GIH = "gih"
@@ -485,6 +489,8 @@ TIME_PERIOD_OPTIONS = {
 TIME_PERIOD_LABELS = list(TIME_PERIOD_OPTIONS.keys())
 TIME_PERIOD_DEFAULT_LABEL = "All Time"
 TIME_PERIOD_DEFAULT = "ALL_TIME"
+# An all-time download takes its average picks (ATA) from this period.
+TIME_PERIOD_RECENT_PICKS = "LAST_WEEK"
 
 
 def time_period_value(label: str) -> str:
