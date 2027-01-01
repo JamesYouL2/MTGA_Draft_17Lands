@@ -1,0 +1,123 @@
+# experiments/2027-01-01-splash-drafts/PROTOCOL.md. Runs on a push that changes this file on exp/splash-drafts.
+name: Splash drafts
+
+on:
+  push:
+    branches: [exp/splash-drafts]
+    paths: [.github/workflows/splash-drafts.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: d799321dcc96bd595500b73f81f04ba202cfc6c6  # 4.41 with fit to the pair (#347)
+  PREP_RUN: "52940799385"   # Combined version: each set's ratings and games
+  MANA_RUN: "53194994017"   # Splash build: what colors cost in each set
+  DRAFTS: "1000"
+  SALT: splash1
+  PYTHONHASHSEED: "0"
+  POETRY_REQUESTS_TIMEOUT: "90"
+  N: experiments/2027-01-01-splash-drafts
+  J: experiments/2026-12-28-draft-for-judges
+  K: Tools/Experiments
+  SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
+
+jobs:
+  set:
+    name: ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --retries 10 --timeout 60 poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: for i in 1 2 3; do poetry run pip install --retries 10 --timeout 60 pyarrow==27.0.0 lightgbm==4.6.0 && break || sleep 30; done
+      - run: poetry run python -m pytest -q $N/tests
+      - run: poetry run python -m pytest -q experiments/2027-01-01-splash-refit/tests
+      - run: poetry run python -m pytest -q experiments/2027-01-01-three-colors/tests
+      - name: New drafts, and the set's ratings, games and prices
+        run: |
+          get() { for i in 1 2 3; do gh run download "$1" -R "$GITHUB_REPOSITORY" "${@:2}" && return || sleep 20; done; return 1; }
+          get "$PREP_RUN" -n "prep-$SET" -D prep
+          get "$MANA_RUN" -n "built-$SET" -D mana
+          P="prep/$SET"; cp "mana/$P"/mana.* "$P/"; rm "$P"/drafts.json.gz "$P"/part-*.json.gz
+          curl -fsSL --retry 5 --retry-all-errors -o drafts.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          poetry run python Tools/AdvisorReplay/sample.py --dump drafts.csv.gz --drafts "$DRAFTS" --salt "$SALT" --out "$P/drafts.json.gz"
+          python - "$P" <<'EOF'
+          import gzip, json, sys
+          with gzip.open(f"{sys.argv[1]}/drafts.json.gz", "rt") as f:
+              d = json.load(f)
+          for i in range(4):
+              with gzip.open(f"{sys.argv[1]}/part-{i}.json.gz", "wt") as f:
+                  json.dump(d[i::4], f)
+          EOF
+      - name: Draft and grade with every arm
+        run: |
+          part() {
+            P="prep/$SET"; R="$P/ratings_a.json.gz $P/ratings_b.json.gz"
+            poetry run python $K/lab.py build --src app-copy --experiment $N/arms.py --units "$P/part-$1.json.gz" \
+              --ratings $R --set "$SET" --out "built/$SET-$1.json.gz"
+            poetry run python $K/lab.py grade --src app-copy --built "built/$SET-$1.json.gz" --ratings $R \
+              --judges C C+ $J/D.json --out "graded/$SET-$1.json.gz"
+          }
+          export -f part
+          seq 0 3 | xargs -P 4 -I{} bash -eo pipefail -c 'part {}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graded-${{ matrix.set }}
+          path: graded/
+      - run: |
+          poetry run python $N/drafts_read.py --src app-copy --set "$SET" --prep "prep/$SET" --graded graded/*.json.gz \
+            --out "read/$SET.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: read-${{ matrix.set }}
+          path: read/
+
+  report:
+    needs: set
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: read-*
+          path: read
+          merge-multiple: true
+      - name: Checks, readings, verdict
+        run: |
+          mkdir -p out
+          status=0
+          python $N/drafts_report.py read --sets $SETS --drafts "$DRAFTS" --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: splash-drafts-report
+          path: out/
