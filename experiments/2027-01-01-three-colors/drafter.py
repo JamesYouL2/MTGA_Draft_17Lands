@@ -24,8 +24,9 @@ MODES = ("two", "three", "free")
 
 
 def rating_mark(cards):
-    """A number that tells one half's ratings from the other's."""
-    return round(sum(float((c.get("deck_colors", {}).get("All Decks") or {}).get("gihwr") or 0) for c in cards), 4)
+    """A number that tells one half's ratings from the other's. A card with several printings counts once, by its last."""
+    one = {c["name"]: c for c in cards}
+    return round(sum(float((c.get("deck_colors", {}).get("All Decks") or {}).get("gihwr") or 0) for c in one.values()), 4)
 
 
 def hands(p, lands, seen):

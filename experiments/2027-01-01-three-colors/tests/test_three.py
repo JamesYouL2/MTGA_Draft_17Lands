@@ -146,6 +146,11 @@ def test_ratings_from_another_run_are_refused(app, monkeypatch):
         R.Know(app, {"1": {**ONE, "mark": 5.0}, "2": {**ONE, "mark": 6.0}})
 
 
+def test_two_printings_of_a_card_count_once():
+    again = {**OF["W1"], "deck_colors": {"All Decks": {"gihwr": 70.0}}}
+    assert R.rating_mark([*CARDS, again]) == R.rating_mark({c["name"]: c for c in [*CARDS, again]}.values())
+
+
 def test_every_arm_is_read_and_every_reader_has_the_pairs():
     assert {a.name for a in A.EXPERIMENT.arms} == {x for p in T.PAIRS for x in p}
     assert all(m.PAIRS is T.PAIRS for m in (T.one_read, T.lean_read, T.set_read)) and T.lean_read.luck_reading is T.luck_reading

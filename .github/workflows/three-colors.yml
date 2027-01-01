@@ -1,4 +1,5 @@
 # experiments/2027-01-01-three-colors/PROTOCOL.md. Runs on a push that changes this file on exp/three-colors.
+# Second start: the first stopped in SNC and TDM, which list some cards twice (drafter.rating_mark).
 name: Three colors
 
 on:
