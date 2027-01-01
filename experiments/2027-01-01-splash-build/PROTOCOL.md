@@ -60,6 +60,19 @@ If a check in the report fails, no reading is shown.
 
 Nothing is ported without a yes.
 
+## The exchange rate (added 2027-01-01, while the run was going and before any reading was seen)
+
+The question behind this one: **how much GIH WR must a splash add to pay for its mana?** [break_even.py](break_even.py) fits, over all the
+splash decks:
+
+    points of game win rate = worth x (GIH WR of the splash cards less the cards they replace, summed) - cost
+
+with one worth and a cost for each number of splash cards (1, 2, 3) and of fixers (0 or 1, 2, 3 or more). Break-even is cost / worth. It is
+set beside what the deck score asks now. Ranges are 95%, from drawing whole sets again.
+
+This is the main number to report. It decides nothing by itself: rule 2 and the table above still say what to offer. If a fitted charge is
+the offer, these costs are it: **the larger of luck at 0.7 and names** in each cell, then tested on new pools.
+
 ## Known before the run
 
 The code was tried on 320 KTK pools with results dealt at random for names and facts, and luck's readings blanked. How often the decks

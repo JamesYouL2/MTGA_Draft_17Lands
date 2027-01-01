@@ -1,12 +1,14 @@
 import os
 import sys
 
+import numpy as np
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.dirname(HERE))
 import arms as A  # noqa: E402
+import break_even as B  # noqa: E402
 import make_units as U  # noqa: E402
 import splash_read as R  # noqa: E402
 import splash_report as P  # noqa: E402
@@ -115,3 +117,21 @@ def test_the_report_says_it_all_or_nothing():
     res["a"]["read"] = 100
     lines, out = P.report(res, list("abc"))
     assert out == {"r0": False} and "no reading" in lines[-1]
+
+
+def test_break_even_finds_what_was_put_in():
+    rng, n = np.random.default_rng(0), 12000
+    size, fixers, sets = rng.integers(1, 4, n), rng.integers(0, 5, n), rng.integers(0, 19, n)
+    c, gain = np.array([B.cell(s, f) for s, f in zip(size, fixers)]), rng.uniform(0, 20, n)
+    y = 0.25 * gain - (1 + 0.5 * size + (fixers < 2)) + rng.normal(0, 1, n)
+    b, again = B.fit(gain, y, c, sets, 9)
+    assert b[0] == pytest.approx(0.25, abs=0.01) and again.shape == (B.DRAWS, 10)
+    assert b[1 + B.cell(1, 2)] / b[0] == pytest.approx(6, abs=0.5) and b[1 + B.cell(2, 1)] / b[0] == pytest.approx(12, abs=0.5)
+    assert B.label(B.cell(3, 7)) == (3, "3 or more")
+
+
+def test_what_the_app_asks_is_what_the_deck_score_charges():
+    from src.advisor.deck_scorer import WEIGHTS
+
+    assert B.CHARGE == {k: -WEIGHTS[k] for k in B.CHARGE} and B.PER_SD == WEIGHTS["card_quality"] / A.SPELLS
+    assert B.charged(1, 2) == pytest.approx((1.9, 3.64), abs=0.01) and B.charged(3, 0)[0] == pytest.approx(7.7)
