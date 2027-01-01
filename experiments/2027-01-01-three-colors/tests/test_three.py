@@ -166,7 +166,7 @@ def test_three_colors_are_charged_more():
 def result(luck, names, facts=(0.1, 0.3), miss=0.0, app=(0.5, 0.3)):
     players = {"two colors": [0.0, 0.2, 1], "three colors": [miss, 0.1, 1]}
     by = {"luck": luck, "names": names, "facts": facts}
-    return {"readings": {g: {"three - two": list(x), "free - two": list(x), "three - shipped": list(app)} for g, x in by.items()},
+    return {"facts": {"three": {"off2_spells": 4.5}}, "readings": {g: {"three - two": list(x), "free - two": list(x), "three - shipped": list(app)} for g, x in by.items()},
             "misses": {"names": players, "facts": players}}
 
 
@@ -185,3 +185,10 @@ def test_the_rule_in_a_set(r, says):
 def test_the_rule_for_the_free_drafter():
     good, flat, bad = result((0.5, 0.1), (0.4, 0.1)), result((0.0, 0.1), (0.0, 0.1)), result((-0.5, 0.1), (0.4, 0.1))
     assert [P.free({s: r for s in "abc"}) for r in (good, flat, bad)] == ["PASSES", "NO GAIN SHOWN", "HURTS"]
+
+
+def test_a_set_short_of_three_colors_gets_no_verdict():
+    r = result((2.0, 0.4), (2.0, 0.4))
+    assert P.in_a_set(r) == "THREE COLORS WIN MORE"
+    r["facts"]["three"]["off2_spells"] = 3.8
+    assert P.in_a_set(r).startswith("NOT SETTLED (its three-color decks")

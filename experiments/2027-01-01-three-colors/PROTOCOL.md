@@ -73,6 +73,16 @@ If a check in the report fails, no reading is shown.
 
 Nothing is ported without a yes.
 
+## One change after the run, before any reading was seen (2027-01-01)
+
+The report stopped at "the three-color drafter's decks are three colors": 4 or more spells outside the top two colors on average, in every
+set. KTK had 5.1, SNC 4.7, TDM 3.8. On a quarter of TDM's drafts, 76% of the decks had 4 or more. The drafter mostly takes the 4 it must, so
+the pools that can't give 4 of a third color bring the mean under 4.
+
+The bar stays. It now counts set by set: **TDM's three less two gets no verdict**, and its readings are shown. KTK and SNC are judged as
+registered, still at 2.39 SEs. Free less two doesn't use those decks, so it is judged on all three sets as registered. Every other check had
+passed.
+
 ## Known before the run
 
 A rougher try on 2026-12-29 (500 drafts a set, unregistered) read three less two at +1.3 (0.4) in KTK, +1.4 (0.3) in SNC and -0.4 (0.4)

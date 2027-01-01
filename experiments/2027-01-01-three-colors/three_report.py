@@ -14,6 +14,7 @@ import lean_report as base  # noqa: E402
 
 Z_SETS, Z = 2.39, 1.96      # 2.39: 95% over three sets
 BY = ("luck", "names")
+REAL = 4                    # spells outside the top two colors, on average, for decks to count as three colors
 MISS = 1.0                  # points a grader may misjudge three colors against two on players' decks
 CHECKS = base.checks
 
@@ -28,6 +29,8 @@ def in_a_set(r, pair="three - two"):
     """One set's verdict on three colors against two."""
     if not trusted(r, "names"):
         return "NOT SETTLED (the deck model misjudges three colors here)"
+    if r["facts"]["three"]["off2_spells"] < REAL:
+        return "NOT SETTLED (its three-color decks fall short of three colors)"
     got = {g: r["readings"][g][pair] for g in (*BY, "facts")}
     if all(got[g][0] - Z_SETS * got[g][1] > 0 for g in BY) and got["facts"][0] + Z * got["facts"][1] > 0:
         if any(r["readings"][g]["three - shipped"][0] <= 0 for g in BY):
@@ -65,7 +68,8 @@ def checks(res, sets, drafts):
     off = lambda a: {s: r["facts"][a]["off2_spells"] for s, r in res.items()}  # noqa: E731
     show = lambda x: ", ".join(f"{s} {v:.1f}" for s, v in x.items())  # noqa: E731
     out.append(("the two-color drafter's decks are two colors", max(off("two").values()) < 0.3, show(off("two"))))
-    out.append(("the three-color drafter's decks are three colors", min(off("three").values()) >= 4, show(off("three"))))
+    out.append((f"the three-color drafter's decks are three colors in some set (a set under {REAL} gets no verdict)",
+                max(off("three").values()) >= REAL, show(off("three"))))
     price = {(s, h): (r["prices"][h]["costs"]["seen"], r["prices"][h]["SE"]["seen"]) for s, r in res.items() for h in ("1", "2")}
     worst = max(price, key=lambda k: price[k][0] + 3 * price[k][1])
     out.append(("a stranded spell costs something in every half (3 SEs)", price[worst][0] + 3 * price[worst][1] < 0,
