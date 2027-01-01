@@ -1,0 +1,201 @@
+# experiments/2027-01-01-three-color-picks/PROTOCOL.md. Runs on a push that changes this file on exp/three-color-picks.
+name: Three-color picks
+
+on:
+  push:
+    branches: [exp/three-color-picks]
+    paths: [.github/workflows/three-color-picks.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  NEW_SHA: 4510b547fcac4ad3e8fb93ec4d7443873ac1e0f0  # 4.42: drafts
+  APP_SHA: d799321dcc96bd595500b73f81f04ba202cfc6c6  # 4.41 with fit to the pair (#347): grades, as in the last runs
+  PREP_RUN: "52940799385"   # Combined version: each set's ratings and games
+  MANA_RUN: "53194994017"   # Splash build: what colors cost in each set
+  DRAFTS: "1000"
+  SALT: picks1
+  FIT_SALT: lanes1
+  FIT_DRAFTS: "200"
+  PYTHONHASHSEED: "0"
+  POETRY_REQUESTS_TIMEOUT: "90"
+  N: experiments/2027-01-01-three-color-picks
+  J: experiments/2026-12-28-draft-for-judges
+  K: Tools/Experiments
+  SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
+
+jobs:
+  table:
+    name: table ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.NEW_SHA }}
+          path: app-new
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --retries 10 --timeout 60 poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: for i in 1 2 3; do poetry run pip install --retries 10 --timeout 60 pyarrow==27.0.0 lightgbm==4.6.0 && break || sleep 30; done
+      - run: poetry run python -m pytest -q $N/tests
+      - run: poetry run python -m pytest -q experiments/2027-01-01-splash-refit/tests
+      - run: poetry run python -m pytest -q experiments/2027-01-01-three-colors/tests
+      - name: Players' drafts for the fit
+        run: |
+          for i in 1 2 3; do gh run download "$PREP_RUN" -R "$GITHUB_REPOSITORY" -n "prep-$SET" -D prep && break || sleep 20; done
+          curl -fsSL --retry 5 --retry-all-errors -o drafts.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          poetry run python Tools/AdvisorReplay/sample.py --dump drafts.csv.gz --drafts "$FIT_DRAFTS" --salt "$FIT_SALT" --out fit.json.gz
+          mkdir -p tables
+          seq 0 3 | xargs -P 4 -I{} poetry run python $N/fit_lanes.py table --src app-new --ratings "prep/$SET/ratings_a.json.gz" \
+            --drafts fit.json.gz --part {}/4 --set "$SET" --out "tables/$SET-{}.json.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: table-${{ matrix.set }}
+          path: tables/
+
+  fit:
+    needs: table
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --retries 10 --timeout 60 numpy scipy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: table-*
+          path: tables
+          merge-multiple: true
+      - run: OPENBLAS_NUM_THREADS=1 python $N/fit_lanes.py fit tables/*.json.gz --out lanes --jobs 4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lanes
+          path: lanes/
+
+  set:
+    name: ${{ matrix.set }}
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/checkout@v4
+        with:
+          repository: unrealities/MTGA_Draft_17Lands
+          ref: ${{ env.NEW_SHA }}
+          path: app-new
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --retries 10 --timeout 60 poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: for i in 1 2 3; do poetry run pip install --retries 10 --timeout 60 pyarrow==27.0.0 lightgbm==4.6.0 && break || sleep 30; done
+      - name: New drafts, and the set's ratings, games and prices
+        run: |
+          get() { for i in 1 2 3; do gh run download "$1" -R "$GITHUB_REPOSITORY" "${@:2}" && return || sleep 20; done; return 1; }
+          get "$PREP_RUN" -n "prep-$SET" -D prep
+          get "$MANA_RUN" -n "built-$SET" -D mana
+          P="prep/$SET"; cp "mana/$P"/mana.* "$P/"; rm "$P"/drafts.json.gz "$P"/part-*.json.gz
+          curl -fsSL --retry 5 --retry-all-errors -o drafts.csv.gz \
+            "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.$SET.PremierDraft.csv.gz"
+          poetry run python Tools/AdvisorReplay/sample.py --dump drafts.csv.gz --drafts "$DRAFTS" --salt "$SALT" --out "$P/drafts.json.gz"
+          python - "$P" <<'EOF'
+          import gzip, json, sys
+          with gzip.open(f"{sys.argv[1]}/drafts.json.gz", "rt") as f:
+              d = json.load(f)
+          for i in range(4):
+              with gzip.open(f"{sys.argv[1]}/part-{i}.json.gz", "wt") as f:
+                  json.dump(d[i::4], f)
+          EOF
+      - uses: actions/download-artifact@v4
+        with:
+          name: lanes
+          path: lanes
+      - name: Draft and grade with every arm
+        run: |
+          export LANES="lanes/$SET.json"
+          part() {
+            P="prep/$SET"; R="$P/ratings_a.json.gz $P/ratings_b.json.gz"
+            poetry run python $K/lab.py build --src app-new --experiment $N/arms.py --units "$P/part-$1.json.gz" \
+              --ratings $R --set "$SET" --out "built/$SET-$1.json.gz"
+            poetry run python $K/lab.py grade --src app-copy --built "built/$SET-$1.json.gz" --ratings $R \
+              --judges C C+ $J/D.json --out "graded/$SET-$1.json.gz"
+          }
+          export -f part
+          seq 0 3 | xargs -P 4 -I{} bash -eo pipefail -c 'part {}' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graded-${{ matrix.set }}
+          path: graded/
+      - run: |
+          poetry run python $N/picks_read.py --src app-copy --set "$SET" --prep "prep/$SET" --lanes "lanes/$SET.json" --graded graded/*.json.gz \
+            --out "read/$SET.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: read-${{ matrix.set }}
+          path: read/
+
+  report:
+    needs: set
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: read-*
+          path: read
+          merge-multiple: true
+      - name: Checks, readings, verdict
+        run: |
+          mkdir -p out
+          status=0
+          python $N/picks_report.py read --sets $SETS --drafts "$DRAFTS" --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: three-color-picks-report
+          path: out/
