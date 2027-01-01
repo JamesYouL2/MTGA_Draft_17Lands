@@ -1,0 +1,187 @@
+# experiments/2027-01-01-third-color/PROTOCOL.md. Runs on a push that changes this file on exp/third-color.
+name: Third color
+
+on:
+  push:
+    branches: [exp/third-color]
+    paths: [.github/workflows/third-color.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: d799321dcc96bd595500b73f81f04ba202cfc6c6  # 4.41 with fit to the pair (#347)
+  PREP_RUN: "52940799385"   # Combined version: each set's ratings and games
+  MANA_RUN: "53194994017"   # Splash build: what colors cost in each set
+  APP_RUN: "52832718391"    # Open questions: this same app's drafts
+  NEW_RUNS: "52832718391 52680888203 52653297113 52632828035"   # players' drafts
+  PYTHONHASHSEED: "0"
+  POETRY_REQUESTS_TIMEOUT: "90"
+  N: experiments/2027-01-01-third-color
+  B: experiments/2027-01-01-splash-build
+  U: experiments/2027-01-01-splash-refit
+  K: Tools/Experiments
+  SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
+
+jobs:
+  set:
+    name: Build ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: &sets
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env: &set-env
+      SET: ${{ matrix.set }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+      - &app
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - &python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - &poetry
+        run: python -m pip install --retries 10 --timeout 60 poetry==2.4.1
+      - &install
+        run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - &more
+        run: for i in 1 2 3; do poetry run pip install --retries 10 --timeout 60 pyarrow==27.0.0 lightgbm==4.6.0 && break || sleep 30; done
+      - run: poetry run python -m pytest -q $N/tests
+      - run: poetry run python -m pytest -q $U/tests
+      - run: poetry run python -m pytest -q experiments/2027-01-01-three-colors/tests
+      - name: Earlier runs' files
+        run: |
+          get() { for i in 1 2 3; do gh run download "$1" -R "$GITHUB_REPOSITORY" "${@:2}" && return || sleep 20; done; return 1; }
+          get "$PREP_RUN" -n "prep-$SET" -D prep
+          get "$MANA_RUN" -n "built-$SET" -D mana
+          cp "mana/prep/$SET"/mana.* "prep/$SET/"
+          get "$APP_RUN" -p "graded-$SET-*" -D drafted
+          for r in $NEW_RUNS; do
+            get "$r" -n "prep-$SET" -D one
+            mkdir -p "new/$r"; mv "one/$SET/drafts.json.gz" "new/$r/"; rm -r one
+          done
+      - name: Build every deck from each pool, and grade it
+        run: |
+          poetry run python -c "import sys; sys.path.insert(0, '$B'); import splash_read; splash_read.price_mulligans('prep/$SET/mana.json', '$SET')"
+          poetry run python $U/make_units.py --used "prep/$SET/drafts.json.gz" --drafts new/*/drafts.json.gz \
+            --graded drafted/*/*.json.gz --out units --parts 4 | tee -a "$GITHUB_STEP_SUMMARY"
+          part() {
+            export MANA="prep/$SET/mana.json"; R="prep/$SET/ratings_a.json.gz prep/$SET/ratings_b.json.gz"
+            poetry run python $K/lab.py build --src app-copy --experiment $N/arms.py --units "units/$1.json.gz" \
+              --ratings $R --set "$SET" --out "built/$SET-$1.json.gz"
+            poetry run python $K/lab.py grade --src app-copy --built "built/$SET-$1.json.gz" --ratings $R --judges C --out "graded/$SET-$1.json.gz"
+          }
+          export -f part
+          printf '%s\n' {player,app}-{0..3} | xargs -P 4 -I{} bash -eo pipefail -c 'part {}' | tee -a "$GITHUB_STEP_SUMMARY"
+          for who in player app; do
+            poetry run python $N/third_read.py --src app-copy --set "$SET" --prep "prep/$SET" --graded graded/"$SET-$who"-*.json.gz \
+              --out "first/$SET-$who.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-${{ matrix.set }}
+          path: first/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-${{ matrix.set }}
+          path: graded/
+
+  rule:
+    needs: set
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *python
+      - run: python -m pip install --retries 10 --timeout 60 numpy==2.3.5
+      - &first
+        uses: actions/download-artifact@v4
+        with:
+          pattern: first-*
+          path: first
+          merge-multiple: true
+      - run: python $N/third_rule.py first --design SNC --json rules.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rules
+          path: rules.json
+
+  judge:
+    name: Judge ${{ matrix.set }}
+    needs: rule
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: *sets
+    env: *set-env
+    steps:
+      - *checkout
+      - *app
+      - *python
+      - *poetry
+      - *install
+      - *more
+      - &rules
+        uses: actions/download-artifact@v4
+        with:
+          name: rules
+      - *first
+      - uses: actions/download-artifact@v4
+        with:
+          name: built-${{ matrix.set }}
+          path: graded
+      - run: |
+          get() { for i in 1 2 3; do gh run download "$1" -R "$GITHUB_REPOSITORY" "${@:2}" && return || sleep 20; done; return 1; }
+          get "$PREP_RUN" -n "prep-$SET" -D prep
+          get "$MANA_RUN" -n "built-$SET" -D mana
+          cp "mana/prep/$SET"/mana.* "prep/$SET/"
+          for who in player app; do
+            poetry run python $N/third_read.py --src app-copy --set "$SET" --prep "prep/$SET" --graded graded/"$SET-$who"-*.json.gz \
+              --rules rules.json --first "first/$SET-$who.json" --out "read/$SET-$who.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: read-${{ matrix.set }}
+          path: read/
+
+  report:
+    needs: judge
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *python
+      - run: python -m pip install --retries 10 --timeout 60 numpy==2.3.5
+      - *rules
+      - *first
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: read-*
+          path: read
+          merge-multiple: true
+      - name: Checks, readings, verdict
+        run: |
+          mkdir -p out
+          status=0
+          python $N/third_report.py --first first --read read --rules rules.json --sets $SETS --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: third-color-report
+          path: out/
