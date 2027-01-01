@@ -25,6 +25,7 @@ one_read.PAIRS = lean_read.PAIRS = set_read.PAIRS = PAIRS
 SHUFFLES = 200
 PARTS = ("spells", "fit", "stranded", "tapped", "mulligans")
 SHARE, MANA = {}, {}
+EACH = {}  # {pair of arms: {unit: (points, those of them for stranded spells)}}
 KINDS_OF_DECK = {"two colors": lambda off: off == 0, "three colors": lambda off: off >= 4}
 
 
@@ -72,7 +73,7 @@ def luck_reading(units, prep, ratings):
         at = np.array([row[n] for n in names if n in row])
         colors = np.array([[c in (pick[n].get("colors") or []) for c in "WUBRG"] for n in spells])
         fits = [pair_fit.table(fit(ratings[h]), spells) for fit in one_read.one_fit.FITS]
-        us = [a for u, a in units if set_read.half(u) == h]
+        us, ids = [a for u, a in units if set_read.half(u) == h], [u for u, _ in units if set_read.half(u) == h]
         M, F, mull = {}, {}, {}
         for arm in arms:
             m = M[arm] = np.zeros((len(us), len(spells)))
@@ -95,8 +96,10 @@ def luck_reading(units, prep, ratings):
                 m, fm, gone = d.mean(axis=0), f.mean(axis=0), mull[p[0]] - mull[p[1]]
                 total, var = float(m @ worth + fm @ b), float(m @ V @ m + fm @ S @ fm + 2 * (m @ (H @ c)) @ fm)
                 if deal == 0:
+                    each = d @ worth + f @ b + gone
+                    EACH.setdefault(" - ".join(p), {}).update(zip(ids, zip(each.tolist(), (f[:, 2:4] @ b[2:4]).tolist())))
                     share = (m @ worth, fm[:2] @ b[:2], fm[2:4] @ b[2:4], fm[4] * b[4], gone.mean())
-                    parts[p].append((len(us), total + gone.mean(), var, d @ worth + f @ b + gone, [float(x) for x in share]))
+                    parts[p].append((len(us), total + gone.mean(), var, each, [float(x) for x in share]))
                 elif p == PAIRS[0]:
                     deals.append(float(total / np.sqrt(var)))
     out = {}

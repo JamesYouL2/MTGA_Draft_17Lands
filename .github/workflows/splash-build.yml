@@ -1,0 +1,120 @@
+# experiments/2027-01-01-splash-build/PROTOCOL.md. Runs on a push that changes this file on exp/splash-build.
+name: Splash build
+
+on:
+  push:
+    branches: [exp/splash-build]
+    paths: [.github/workflows/splash-build.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+env:
+  APP_SHA: d799321dcc96bd595500b73f81f04ba202cfc6c6  # 4.41 with fit to the pair (#347)
+  POOLS_RUN: "52940799385"   # Combined version: the pools, and the halves of each set's ratings
+  PYTHONHASHSEED: "0"
+  POETRY_REQUESTS_TIMEOUT: "90"
+  N: experiments/2027-01-01-splash-build
+  T: experiments/2027-01-01-three-colors
+  K: Tools/Experiments
+  SETS: BLB DFT DMU DSK EOE FDN FIN FRA HOB KTK LTR MSH NEO OTJ SNC SOS TDM TLA TMT
+
+jobs:
+  set:
+    name: ${{ matrix.set }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ["BLB", "DFT", "DMU", "DSK", "EOE", "FDN", "FIN", "FRA", "HOB", "KTK",
+              "LTR", "MSH", "NEO", "OTJ", "SNC", "SOS", "TDM", "TLA", "TMT"]
+    env:
+      SET: ${{ matrix.set }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_SHA }}
+          path: app-copy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --retries 10 --timeout 60 poetry==2.4.1
+      - run: for i in 1 2 3; do poetry install --no-interaction && break || sleep 30; done
+      - run: for i in 1 2 3; do poetry run pip install --retries 10 --timeout 60 pyarrow==27.0.0 lightgbm==4.6.0 && break || sleep 30; done
+      - run: poetry run python -m pytest -q $N/tests
+      - run: poetry run python -m pytest -q $T/tests
+      - uses: actions/download-artifact@v4
+        with:
+          name: prep-${{ matrix.set }}
+          path: prep
+          run-id: ${{ env.POOLS_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: graded-${{ matrix.set }}-*
+          path: drafted
+          merge-multiple: true
+          run-id: ${{ env.POOLS_RUN }}
+          github-token: ${{ github.token }}
+      - name: What colors cost, by the luck of the lands
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o games.csv.gz \
+            "https://data.17landscapes.com/analysis_data/game_data/game_data_public.$SET.PremierDraft.csv.gz"
+          poetry run python $T/mana_fit.py --set "$SET" --games games.csv.gz --prep "prep/$SET" --deals 4 --workers 4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build every deck from each pool, and grade it
+        run: |
+          poetry run python $N/make_units.py --graded drafted/*.json.gz --drafts "prep/$SET/drafts.json.gz" --out units --parts 4
+          part() {
+            R="prep/$SET/ratings_a.json.gz prep/$SET/ratings_b.json.gz"
+            poetry run python $K/lab.py build --src app-copy --experiment $N/arms.py --units "units/part-$1.json.gz" \
+              --ratings $R --set "$SET" --out "built/$SET-$1.json.gz"
+            poetry run python $K/lab.py grade --src app-copy --built "built/$SET-$1.json.gz" --ratings $R --judges C --out "graded/$SET-$1.json.gz"
+          }
+          export -f part
+          seq 0 3 | xargs -P 4 -I{} bash -eo pipefail -c 'part {}' | tee -a "$GITHUB_STEP_SUMMARY"
+          poetry run python $N/splash_read.py --src app-copy --set "$SET" --prep "prep/$SET" --graded graded/*.json.gz \
+            --out "read/$SET.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: read-${{ matrix.set }}
+          path: read/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-${{ matrix.set }}
+          path: |
+            graded/
+            prep/${{ matrix.set }}/mana.*
+
+  report:
+    needs: set
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: read-*
+          path: read
+          merge-multiple: true
+      - name: Checks, readings, verdict
+        run: |
+          mkdir -p out
+          status=0
+          python $N/splash_report.py read --sets $SETS --json out/report.json > out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: splash-build-report
+          path: out/
