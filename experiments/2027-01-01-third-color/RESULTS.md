@@ -18,13 +18,15 @@ app's. Every check passed.
 
 By the protocol: offer three-color decks by the others rule in Suggest Deck, and a drafting test of it for the advisor.
 
-## When Suggest Deck already builds three colors
+## When Suggest Deck already builds three colors or more
 
-It does in 47% of KTK's players' pools, 26% of SNC's and 25% of TDM's, and rightly: the best two-color deck of those pools is 5 to 8 points worse on names.
+It does in 47% of KTK's players' pools, 26% of SNC's and 25% of TDM's. The best two-color deck of those pools is 5 to 8 points worse on names. But
+most of these decks are not three colors: Suggest Deck builds them of the 23 best cards of any colors, and in KTK 60% of them have five. Against
+the pool's best three-color deck (looked at after the run), they are worse in KTK (by 1.0 on names, 0.7 on luck), about even in SNC (0.2, -0.9) and better in TDM (-1.1, -2.5).
 
 ## Afterwards (not registered): is the charge wrong, or are the decks never tried?
 
-Suggest Deck tries one three-color build, of the pool's three leading colors. Here it was given the three families' decks as well, and picked by
+Suggest Deck tries no three-color family, only the 23 best cards of any colors. Here it was given the three families' decks as well, and picked by
 its own deck score, with no new rule:
 
 | set | changed | luck | names | the rule's names |
