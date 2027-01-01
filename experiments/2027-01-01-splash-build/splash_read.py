@@ -25,6 +25,19 @@ PAIRS = (*((s, "two") for s in SPLASHES), ("half", "shipped"), ("none", "shipped
 for module in (three_read, one_read, lean_read, set_read):
     module.PAIRS = PAIRS
 ALL = ("luck", "names", "facts")
+NO_MULLIGANS = {"DMU"}          # sets whose public games leave nearly all mulligans out: they can't price one
+MULLIGAN = [0.0273, -14.77]     # the other 18 sets' average: more mulligans for a stranded spell in a random hand, and points lost by one
+
+
+def price_mulligans(path, which):
+    """Put the other sets' price of a mulligan in a set's mana.json, if its games can't say."""
+    if which in NO_MULLIGANS:
+        with open(path, encoding="utf-8") as f:
+            prices = json.load(f)
+        for h in ("1", "2"):
+            prices[h]["mulligans"] = MULLIGAN
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(prices, f, indent=1)
 
 
 def describe(app, two, splash, pool_size):
@@ -112,6 +125,7 @@ def main():
     each = {}
     for kind, deals in (("names", 5), ("facts", 10)):
         out["readings"][kind], each[kind], out["deals"][kind] = graded(D, kind, sims, side, deals)
+    price_mulligans(os.path.join(a.prep, "mana.json"), a.set)
     got, out["deals"]["luck"], _ = three_read.luck_reading(units, a.prep, one_read.RATINGS)
     luck = {p: np.array([three_read.EACH[p][u] for u, _ in units]) for p in three_read.EACH}  # [points, of those for stranded spells]
     if a.smoke:

@@ -135,3 +135,14 @@ def test_what_the_app_asks_is_what_the_deck_score_charges():
 
     assert B.CHARGE == {k: -WEIGHTS[k] for k in B.CHARGE} and B.PER_SD == WEIGHTS["card_quality"] / A.SPELLS
     assert B.charged(1, 2) == pytest.approx((1.9, 3.64), abs=0.01) and B.charged(3, 0)[0] == pytest.approx(7.7)
+
+
+def test_a_set_without_mulligans_pays_the_others_price(tmp_path):
+    import json
+
+    path = tmp_path / "mana.json"
+    for which, want in (("KTK", [0.0, -1.0]), ("DMU", R.MULLIGAN)):
+        path.write_text(json.dumps({"set": which, "1": {"mulligans": [0.0, -1.0], "mark": 7}, "2": {"mulligans": [0.0, -1.0]}}))
+        R.price_mulligans(path, which)
+        got = json.loads(path.read_text())
+        assert got["1"] == {"mulligans": want, "mark": 7} and got["2"]["mulligans"] == want

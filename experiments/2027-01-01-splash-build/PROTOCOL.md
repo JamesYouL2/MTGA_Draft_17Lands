@@ -73,6 +73,13 @@ set beside what the deck score asks now. Ranges are 95%, from drawing whole sets
 This is the main number to report. It decides nothing by itself: rule 2 and the table above still say what to offer. If a fitted charge is
 the offer, these costs are it: **the larger of luck at 0.7 and names** in each cell, then tested on new pools.
 
+## One fix after the run, before any reading was seen (2027-01-01)
+
+The report stopped at its check on what a mulligan costs: DMU read -5 and -1 points, the other 18 sets -13 to -16. DMU's public games leave
+mulligans out: 0.15% of its first 150,000 games have one, against 10% in SNC and 9% in BRO. So DMU can't price a mulligan, and its splash
+decks paid nothing for extra ones. DMU now pays the other 18 sets' average (0.0273 more mulligans for each spell stranded in a random hand,
+14.77 points each), and only DMU was read again, on the run's own decks. Every other check had passed.
+
 ## Known before the run
 
 The code was tried on 320 KTK pools with results dealt at random for names and facts, and luck's readings blanked. How often the decks
